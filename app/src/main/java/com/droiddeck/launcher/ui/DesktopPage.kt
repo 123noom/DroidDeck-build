@@ -39,8 +39,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -192,7 +194,7 @@ private fun MaintenanceDock(ctx: android.content.Context) {
             modifier = Modifier.padding(start = if (narrow) 20.dp else 44.dp, end = 20.dp),
         ) {
             HeroIconButton(Icons.Outlined.Terminal, "终端", null, "maint:term") { showTerm = true }
-            HeroIconButton(Icons.Outlined.WifiTethering, "远程通道", if (diagOn) FlathubTeal else null, "maint:diag") {
+            HeroIconButton(Icons.Outlined.Wifi, "远程通道", if (diagOn) FlathubTeal else null, "maint:diag") {
                 if (diagOn) com.droiddeck.launcher.core.DiagnosticChannel.stop()
                 else com.droiddeck.launcher.core.DiagnosticChannel.start(ctx)
                 diagOn = com.droiddeck.launcher.core.DiagnosticChannel.running()

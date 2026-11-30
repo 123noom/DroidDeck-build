@@ -47,8 +47,9 @@ class SessionTerminalPanel(context: Context, private val keepShell: Boolean = fa
         terminalView = view
         val session = when {
             // cn58: App 层系统 shell —— 不依赖 Linux 会话（黑屏/桌面崩溃时照样能敲命令自救）
+            // Termux 的 TerminalSession 第一参数是单条命令字符串（不是数组）
             systemShell -> TerminalSession(
-                arrayOf("/system/bin/sh"),
+                "/system/bin/sh",
                 "/",
                 arrayOf("HOME=/", "PATH=/system/bin:/system/xbin:/vendor/bin", "TERM=xterm-256color"),
                 2000,
