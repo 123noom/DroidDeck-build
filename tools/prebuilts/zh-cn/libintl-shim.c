@@ -31,6 +31,11 @@
    原来的实现没有任何锁 —— 两个线程同时初始化同一份 catalog，
    一个线程 free/malloc 另一个正在读 → double free / heap corruption。
    这里用一把静态锁 + 线程局部重入标记（重入时直接返回原文，宁可少翻译也不崩）。 */
+/* cn54: 填充字符串，让 libintl.so.8 的大小和 cn53 版不同。
+   App 判定是否要重铺内置文件只看「大小 + 可执行位」，两个版本一样大就检测不到，
+   装了新包补丁也不会换 —— 加这段强制改变大小。 */
+const char dd_cn54_pad[] __attribute__((used)) =
+    "cn54-bindtextdomain-no-cache-clear-20261130-499a23dab1f70fd5bfed8db5e2d10c1a";
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static __thread int g_in_translate = 0;
 
@@ -213,13 +218,17 @@ static const char *do_translate(const char *domain, const char *msgid)
 }
 
 /* ---- 导出给 libc 覆盖用的 gettext API ---- */
+/* cn54 修复：bindtextdomain 原来把 g_catalog_count 清零，但已经返回给调用方的翻译字符串
+   指针仍指向旧 catalog 的 malloc 块；下一次 load_catalog 会 memset 覆盖同一槽位 →
+   调用方读到已释放/被复用的内存 → plasmashell "double free or corruption" 崩溃。
+   正确做法：不清空。get_catalog 是按完整路径 strcmp 匹配的，domain_dir 变了自然命中不了
+   旧条目、会往空槽位加载新的；旧 catalog 留着（占几十 KB 内存，但指针永远有效）。 */
 char *bindtextdomain(const char *domainname, const char *dirname)
 {
     (void)domainname;
     if (dirname && *dirname) {
         pthread_mutex_lock(&g_lock);
         snprintf(g_domain_dir, sizeof g_domain_dir, "%s", dirname);
-        g_catalog_count = 0;
         pthread_mutex_unlock(&g_lock);
     }
     return g_domain_dir;
