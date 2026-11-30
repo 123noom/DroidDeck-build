@@ -40,8 +40,11 @@ class KeyboardHost(
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
         if (!shown) return null
-        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
-            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        // cn53: 原来带 TYPE_TEXT_VARIATION_VISIBLE_PASSWORD（可见密码框），输入法看到"密码框"会
+        // 自动关掉中文输入和候选词 —— 三星键盘/Gboard 都这样，表现就是「键能按、只有英文、打不出汉字」。
+        // 这是虚拟键盘打不出中文的第一原因（上游 PR #1529 同修法：Use a normal text input type）。
+        // 保留 NO_SUGGESTIONS 只关英文自动纠错，不影响中文候选。
+        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         outAttrs.imeOptions = EditorInfo.IME_ACTION_NONE or EditorInfo.IME_FLAG_NO_FULLSCREEN or
             EditorInfo.IME_FLAG_NO_EXTRACT_UI
         return KeyConnection()
