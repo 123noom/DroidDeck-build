@@ -5932,8 +5932,10 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         // 不会向客户端投递该协议事件，ime.json 永远不生成，desktopTextField 恒为 false，
         // 于是这个按钮永远不显示 —— 用户根本没有入口手动弹键盘。
         // 改为：桌面模式下只要没开 PC 键盘就常驻显示，点一下直接 show()。
-        val show = desktopTextInput() && !pcKeyboardOpen &&
-            !(keyboard?.let { it.shown && (Build.VERSION.SDK_INT < 30 || it.imeShowing) } ?: false)
+        // cn50：按钮常驻。原来「安卓键盘已显示」时会把按钮藏起来，但连着蓝牙键盘时
+        // 系统状态容易误判（shown=true 而实际没弹），结果是按钮凭空消失、用户找不到入口。
+        // 现在桌面模式下只要没开 App 自带的 PC 键盘面板就一直显示。
+        val show = desktopTextInput() && !pcKeyboardOpen
         val visibility = if (show) View.VISIBLE else View.GONE
         if (button.visibility == visibility) return
         if (show) button.applyColors()

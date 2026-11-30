@@ -2173,6 +2173,16 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (com.droiddeck.launcher.ui.AgentPet.handleBack(this, event)) return true
+        // cn50：蓝牙/物理键盘（deviceId > 0）完全绕过安卓输入法，按键直接送进 Linux，
+        // 由 Linux 的 fcitx 处理拼音并弹出 Linux 自己的候选框 —— 跟电脑上的体验一致。
+        // 不绕的话安卓 IME 会先接走、弹安卓选字框，选完的字只能在 App 里被杀掉。
+        // 桌面没在跑（App 自己的界面）时不拦，保证 App 内输入框照常可用。
+        // 返回 false 的（GuestKeys 没有 evdev 映射，比如音量键）继续走原有逻辑兜底。
+        if (event.deviceId > 0 && event.keyCode != KeyEvent.KEYCODE_BACK &&
+            com.droiddeck.launcher.session.BottomDesktop.state == com.droiddeck.launcher.session.BottomDesktop.State.RUNNING &&
+            com.droiddeck.launcher.input.GuestKeys.send(event, com.droiddeck.launcher.session.BottomDesktop::sendKey)) {
+            return true
+        }
         // cn50：安卓输入法提交的「非 ASCII 字符」（中文候选词）必须走 Wayland text-input 通道。
         // 原来这类事件（KEYCODE_UNKNOWN + unicodeChar）会落到 super → Compose 文本输入，
         // 被 App 自己吃掉，Linux 窗口收不到 —— 表现为「虚拟键盘打不出中文」。

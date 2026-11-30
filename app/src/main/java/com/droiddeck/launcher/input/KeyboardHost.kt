@@ -80,7 +80,16 @@ class KeyboardHost(
         isFocusableInTouchMode = true
         requestFocus()
         imm.restartInput(this)
-        imm.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+        // cn50：原来用 SHOW_IMPLICIT，连着蓝牙/物理键盘时系统认为「已经有键盘输入，不需要软键盘」
+        // → 直接忽略，表现就是「点了键盘按钮什么都不弹」。
+        // 改用 SHOW_FORCED 强制弹出，失败再延迟补一次，最后退回 toggleSoftInput 兜底。
+        if (!imm.showSoftInput(this, InputMethodManager.SHOW_FORCED)) {
+            postDelayed({
+                if (shown && !imeVisible()) {
+                    imm.toggleSoftInput(InputMethodManager.SHOW_FORCED, 0)
+                }
+            }, 150)
+        }
     }
 
     fun hide() {

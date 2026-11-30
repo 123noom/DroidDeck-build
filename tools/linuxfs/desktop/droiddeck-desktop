@@ -329,6 +329,19 @@ if ! /usr/local/bin/droiddeck-pipewire start; then
   echo "== pipewire: not running; screen capture has no picture"
 fi
 echo "== droiddeck-desktop: Plasma on $WAYLAND_DISPLAY"
+# cn50: 清掉残缺的 plasmoid —— 只剩 metadata.json、没有 ui/main.qml 的组件会让 plasma
+# 加载失败并踩坏堆，表现为「进桌面直接黑屏」（plasmashell Aborted: double free / realloc invalid old size）。
+# 本机实测元凶是 Kubuntu 自带的 org.kde.plasma.minimizeall / kickerdash（QML 在镜像制作时丢了）。
+# 移走而不是删除，便于事后排查；下次启动还会再检查一次（幂等）。
+for _dd_bad in org.kde.plasma.minimizeall org.kde.plasma.kickerdash; do
+  _dd_dir="/usr/share/plasma/plasmoids/$_dd_bad"
+  if [ -d "$_dd_dir" ] && [ ! -f "$_dd_dir/ui/main.qml" ]; then
+    mkdir -p /var/lib/droiddeck-broken-plasmoids 2>/dev/null
+    rm -rf "/var/lib/droiddeck-broken-plasmoids/$_dd_bad" 2>/dev/null
+    mv "$_dd_dir" "/var/lib/droiddeck-broken-plasmoids/" 2>/dev/null &&
+      echo "== droiddeck-desktop: moved broken plasmoid $_dd_bad aside (missing ui/main.qml)"
+  fi
+done
 # cn42: 给 Plasma 会话注入 libintl.so.8，桌面启动的所有程序都能继承翻译能力。
 # DroidDeck 自带 libc 的 dcgettext/dgettext 是空实现，不注入则所有 KDE 程序是英文。
 export LD_PRELOAD="/usr/local/lib/libintl.so.8${LD_PRELOAD:+:$LD_PRELOAD}"
