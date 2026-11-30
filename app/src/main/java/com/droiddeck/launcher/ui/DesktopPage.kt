@@ -145,16 +145,10 @@ internal fun DesktopPage(s: FrontEndState, a: FrontEndActions, modifier: Modifie
         button = { click ->
             PrimaryButton(open, enabled = !s.busy, main = true, large = true, icon = Icons.Outlined.DesktopWindows, onClick = click)
         },
-        beside = {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-            ) {
-                HeroIconButton(Icons.Outlined.Storefront, stringResource(R.string.flathub_name), FlathubTeal, "desktop:flathub") { at -> openFrom(at, null, "store") }
-                HeroIconButton(Icons.Filled.Add, stringResource(R.string.user_apps_add), null, "desktop:add") { if (!s.busy) adding = true }
-                if (s.desktopPresent) UninstallDesktop(enabled = !s.runtimeActionsBlocked, onUninstall = a.onRemoveDesktop)
-            }
-        },
+        // cn55: 按效果图精简（主人 2026-11-29 已确认「做成这样」）—— 去掉「商店」「＋」「卸载」三个入口。
+        // 常用应用由 DesktopDock 自动读取已装 flatpak / 脚本，不需要手动添加；
+        // 卸载桌面从「设置 → Linux 桌面」进，不在首页露出。
+        beside = {},
         rows = { tab ->
             if (tab == SheetTab.FILES) DesktopFiles(s, a)
             else a.modeSheet(mode, tab, SheetExtras(
