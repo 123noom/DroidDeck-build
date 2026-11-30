@@ -242,6 +242,10 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private val inputMotion = InputMotion { inputRouter }
     private val heldKeys = HeldInput { code, down -> WaylandCompositor.nativeSendKey(code, if (down) 1 else 0) }
     private val heldButtons = HeldInput(::sendSceneButton)
+    /** cn68：触摸板鼠标增益（手指滑 1px，指针走 1.8px，接近笔记本触控板手感） */
+    private val TRACKPAD_GAIN = 1.8f
+    /** cn68：底边左右滑 + 停住 2 秒 → 呼出/收起键盘（首次用到时创建） */
+    private var bottomEdgeSwipe: com.droiddeck.launcher.input.BottomEdgeKeyboardSwipe? = null
     private val inputOutput = object : InputOutput {
         override fun key(code: Int, down: Boolean) { heldKeys.set(4, code, down) }
         override fun button(code: Int, down: Boolean) { heldButtons.set(4, code, down) }
@@ -1059,6 +1063,13 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                 if (platformPointerShown == true) super.onResolvePointerIcon(event, pointerIndex) else null
         }.apply { addView(sessionOverlay) })
         setContentView(root)
+        // cn68：底边 48dp 留给「左右滑停 2 秒呼键盘」手势，不让系统「上划回桌面」抢走触摸
+        if (Build.VERSION.SDK_INT >= 29) {
+            root.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                val h = (48 * resources.displayMetrics.density).toInt()
+                if (v.height > h) v.systemGestureExclusionRects = listOf(android.graphics.Rect(0, v.height - h, v.width, v.height))
+            }
+        }
         glassesScope.launch { Glasses.state.collect {
             glasses = it
             onGlassesChanged()
@@ -1435,6 +1446,18 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                     sendKey = { code, down -> if (CompositorHost.isStarted) sendGuestKey(code, down, 32) },
                     onAndroidKeyboard = { pcKeyboardOpen = false; togglePrimaryKeyboard() },
                     onClose = { pcKeyboardOpen = false },
+                    // cn68：中间触摸板 → 相对移动鼠标（1.8 倍增益接近笔记本手感）
+                    onPointerDelta = { dx, dy -> if (CompositorHost.isStarted) moveCapturedMouse(dx * TRACKPAD_GAIN, dy * TRACKPAD_GAIN) },
+                    onPointerClick = { sendTrackpadClick() },
+                    // cn68：空格左右滑/中键 → 模拟 Ctrl+Space 切 fcitx 中英文
+                    onImeToggle = {
+                        if (CompositorHost.isStarted) {
+                            sendGuestKey(29, true, 32)   // Ctrl down
+                            sendGuestKey(57, true, 32)   // Space down
+                            sendGuestKey(57, false, 32)
+                            sendGuestKey(29, false, 32)
+                        }
+                    },
                 )
                 if (!drawerDocked) SessionMenu(
                     docked = false,
@@ -3878,6 +3901,21 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (pipUi) return true
+        // cn68：底边左右滑 + 停住约 2 秒 → 呼出/收起键盘（判定不是手势时事件原样重放）
+        if (bottomEdgeSwipeArmed(event)) {
+            val swipe = bottomEdgeSwipe ?: run {
+                val d = resources.displayMetrics.density
+                com.droiddeck.launcher.input.BottomEdgeKeyboardSwipe(
+                    stripPx = 48f * d,
+                    slidePx = 48f * d,
+                    holdMs = 2000L,
+                    replay = { ev -> dispatchToChildren(ev) },
+                    onTriggered = { togglePcKeyboard() },
+                ).also { bottomEdgeSwipe = it }
+            }
+            if (swipe.onTouch(event, sessionRoot.height.toFloat()) ==
+                com.droiddeck.launcher.input.BottomEdgeKeyboardSwipe.Result.HANDLED) return true
+        }
         notePress(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN &&
             (event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN) || PenStream.penIndex(event) >= 0)) {
@@ -3886,6 +3924,18 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         }
         return super.dispatchTouchEvent(event)
     }
+
+    /** cn68：重放被扣留的事件。必须走 super，绕开本方法自己的拦截，否则无限递归 */
+    private fun dispatchToChildren(event: MotionEvent): Boolean = super.dispatchTouchEvent(event)
+
+    /** cn68：只在桌面模式、单指触摸、没有遮挡层时才接管底边手势 */
+    private fun bottomEdgeSwipeArmed(event: MotionEvent): Boolean =
+        event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN) &&
+            PenStream.penIndex(event) < 0 &&
+            SessionState.mode == SessionService.MODE_DESKTOP &&
+            SessionState.running &&
+            !loading.visible &&
+            !drawerOpen
 
     private fun dispatchDrawerDirection(event: MotionEvent) {
         val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
@@ -4306,6 +4356,15 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             (cursorPos.x + dx / scale).coerceIn(rect.left, rect.right),
             (cursorPos.y + dy / scale).coerceIn(rect.top, rect.bottom),
             fromMouse = true,
+        )
+    }
+
+    /** cn68：触摸板点击 = 鼠标左键。延时 30ms 释放，避免同帧 press+release 被 Wayland 客户端丢弃 */
+    private fun sendTrackpadClick() {
+        heldButtons.set(64, com.droiddeck.launcher.input.PointerGestures.BTN_LEFT, true)
+        uiHandler.postDelayed(
+            { heldButtons.set(64, com.droiddeck.launcher.input.PointerGestures.BTN_LEFT, false) },
+            com.droiddeck.launcher.input.TouchTiming.CLICK_MS,
         )
     }
 
@@ -5961,7 +6020,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private fun releaseHeldPointerInput() {
         mouseBackInput.cancel()
         cancelPen(releaseKey = true)
-        heldButtons.release(1 or 2 or 8 or 16)
+        heldButtons.release(1 or 2 or 8 or 16 or 64)
     }
 
     private fun releaseHeldKeys() {

@@ -1,8 +1,8 @@
 package com.droiddeck.launcher.ui
 
 import com.droiddeck.launcher.R
-import com.droiddeck.launcher.input.PC_KEY_HIDDEN_GROUPS
-import com.droiddeck.launcher.input.PC_KEY_ROWS
+import com.droiddeck.launcher.input.PC_KEY_ROWS_LEFT
+import com.droiddeck.launcher.input.PC_KEY_ROWS_RIGHT
 import com.droiddeck.launcher.input.PC_MODIFIERS
 import com.droiddeck.launcher.input.PcKey
 import androidx.compose.ui.res.stringResource
@@ -64,11 +64,18 @@ private const val MOD_OFF = 0
 private const val MOD_ONCE = 1
 private const val MOD_LOCKED = 2
 
+/** code -1 = 特殊键（不发按键，只触发 App 动作，如切中英文） */
+private const val KEY_SPECIAL = -1
+private const val KEY_SPACE = 57
+
 @Composable
 fun PcKeyboard(
     sendKey: (Int, Boolean) -> Unit,
     onAndroidKeyboard: () -> Unit,
     onClose: () -> Unit,
+    onPointerDelta: (Float, Float) -> Unit = { _, _ -> },
+    onPointerClick: () -> Unit = {},
+    onImeToggle: () -> Unit = {},
 ) {
     val pal = LocalPalette.current
     val colors = MaterialTheme.colorScheme
@@ -81,6 +88,8 @@ fun PcKeyboard(
         for ((code, state) in mods.toMap()) if (state == MOD_ONCE) { sendKey(code, false); mods[code] = MOD_OFF }
     }
     fun press(key: PcKey) {
+        // cn68：特殊键（code=-1）和空格只在「抬起」时处理，避免滑动切中英文时多打空格
+        if (key.code == KEY_SPECIAL || key.code == KEY_SPACE) return
         if (key.code in PC_MODIFIERS) {
             when (mods[key.code] ?: MOD_OFF) {
                 MOD_OFF -> { sendKey(key.code, true); mods[key.code] = MOD_ONCE }
@@ -91,7 +100,9 @@ fun PcKeyboard(
         }
         sendKey(key.code, true)
     }
-    fun release(key: PcKey) {
+    fun release(key: PcKey, emitSpace: Boolean) {
+        if (key.code == KEY_SPECIAL) return
+        if (key.code == KEY_SPACE) { if (emitSpace) { sendKey(KEY_SPACE, true); sendKey(KEY_SPACE, false) }; return }
         if (key.code in PC_MODIFIERS) return
         sendKey(key.code, false)
         if (key.code == 58) capsOn = !capsOn
@@ -104,12 +115,11 @@ fun PcKeyboard(
 
     val prefsContext = LocalContext.current
     remember { PcKeyboardPrefs.load(prefsContext) }
-    val hiddenCodes = PcKeyboardPrefs.hiddenKeys.flatMap { PC_KEY_HIDDEN_GROUPS[it].orEmpty() }.toSet()
-    val rows = PC_KEY_ROWS.map { row -> row.filter { it.code !in hiddenCodes } }.filter { it.isNotEmpty() }
 
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        val rowHeight = ((maxHeight * (PcKeyboardPrefs.size / 100f) - 24.dp - 3.dp * rows.size - 10.dp) / rows.size)
-            .coerceIn(20.dp, 56.dp)
+        val maxRows = maxOf(PC_KEY_ROWS_LEFT.size, PC_KEY_ROWS_RIGHT.size)
+        val rowHeight = ((maxHeight * (PcKeyboardPrefs.size / 100f) - 24.dp - 3.dp * maxRows - 10.dp) / maxRows)
+            .coerceIn(22.dp, 64.dp)
         Box(
             Modifier.fillMaxWidth()
                 .graphicsLayer { alpha = PcKeyboardPrefs.opacity / 100f }
@@ -126,26 +136,26 @@ fun PcKeyboard(
                     Spacer(Modifier.width(8.dp))
                     HeaderButton(stringResource(R.string.pckb_hide), onClose)
                 }
-                rows.forEachIndexed { r, row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth().height(rowHeight)) {
-                        row.forEachIndexed { i, key ->
-                            val state = mods[key.code] ?: MOD_OFF
-                            val lit = state != MOD_OFF || (key.code == 58 && capsOn)
-                            val label = when {
-                                key.labelRes != 0 -> stringResource(key.labelRes)
-                                shifted && key.shifted != null -> key.shifted
-                                key.label.length == 1 && key.label[0].isLetter() && (shifted xor capsOn) -> key.label.uppercase()
-                                else -> key.label
-                            }
-                            key(key.code) {
-                                KeyCap(
-                                    label, key.weight, lit, locked = state == MOD_LOCKED,
-                                    modifier = if (r == 0 && i == 0) Modifier.focusRequester(firstKey) else Modifier,
-                                    onDown = { press(key) }, onUp = { release(key) },
-                                )
-                            }
-                        }
-                    }
+                // cn68：左半键盘 / 中间触摸板 / 右半键盘
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    KeyColumn(
+                        rows = PC_KEY_ROWS_LEFT, rowHeight = rowHeight, modifier = Modifier.weight(1f),
+                        mods = mods, shifted = shifted, capsOn = capsOn, firstKey = firstKey,
+                        onPress = ::press, onRelease = ::release, onImeToggle = onImeToggle,
+                    )
+                    PcKeyboardTouchpad(
+                        modifier = Modifier.weight(0.55f).fillMaxHeight(),
+                        onDelta = onPointerDelta,
+                        onClick = onPointerClick,
+                    )
+                    KeyColumn(
+                        rows = PC_KEY_ROWS_RIGHT, rowHeight = rowHeight, modifier = Modifier.weight(1f),
+                        mods = mods, shifted = shifted, capsOn = capsOn, firstKey = null,
+                        onPress = ::press, onRelease = ::release, onImeToggle = onImeToggle,
+                    )
                 }
             }
         }
@@ -153,9 +163,105 @@ fun PcKeyboard(
 }
 
 @Composable
+private fun KeyColumn(
+    rows: List<List<PcKey>>,
+    rowHeight: androidx.compose.ui.unit.Dp,
+    modifier: Modifier,
+    mods: MutableMap<Int, Int>,
+    shifted: Boolean,
+    capsOn: Boolean,
+    firstKey: FocusRequester?,
+    onPress: (PcKey) -> Unit,
+    onRelease: (PcKey, Boolean) -> Unit,
+    onImeToggle: () -> Unit,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        rows.forEachIndexed { r, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth().height(rowHeight)) {
+                row.forEachIndexed { i, keyItem ->
+                    val state = mods[keyItem.code] ?: MOD_OFF
+                    val lit = state != MOD_OFF || (keyItem.code == 58 && capsOn)
+                    val displayLabel = when {
+                        keyItem.code == KEY_SPECIAL -> keyItem.label
+                        keyItem.code == KEY_SPACE -> stringResource(R.string.pckb_key_space)
+                        keyItem.labelRes != 0 -> stringResource(keyItem.labelRes)
+                        shifted && keyItem.shifted != null -> keyItem.shifted!!
+                        keyItem.label.length == 1 && keyItem.label[0].isLetter() && (shifted xor capsOn) -> keyItem.label.uppercase()
+                        else -> keyItem.label
+                    }
+                    key("${keyItem.code}_${r}_$i") {
+                        KeyCap(
+                            label = displayLabel,
+                            weight = keyItem.weight,
+                            lit = lit,
+                            locked = state == MOD_LOCKED,
+                            isSpace = keyItem.code == KEY_SPACE,
+                            modifier = if (r == 0 && i == 0 && firstKey != null) Modifier.focusRequester(firstKey) else Modifier,
+                            onDown = { onPress(keyItem) },
+                            onUp = { emitSpace -> onRelease(keyItem, emitSpace) },
+                            onSwipe = if (keyItem.code == KEY_SPACE || keyItem.code == KEY_SPECIAL) onImeToggle else null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** cn68：中间触摸板 —— 滑动移鼠标、点击=左键 */
+@Composable
+private fun PcKeyboardTouchpad(
+    modifier: Modifier = Modifier,
+    onDelta: (Float, Float) -> Unit,
+    onClick: () -> Unit,
+) {
+    val pal = LocalPalette.current
+    var active by remember { mutableStateOf(false) }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .background(Color.White.copy(alpha = if (active) 0.14f else 0.06f), RoundedCornerShape(9.dp))
+            .border(1.dp, if (active) pal.signal.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f), RoundedCornerShape(9.dp))
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val downChange = awaitFirstDown(requireUnconsumed = false)
+                    downChange.consume()
+                    active = true
+                    var last = downChange.position
+                    var travel = 0f
+                    var dragging = false
+                    try {
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == downChange.id } ?: break
+                            change.consume()
+                            if (!change.pressed) break
+                            val step = change.position - last
+                            last = change.position
+                            travel += step.getDistance()
+                            if (!dragging && travel > viewConfiguration.touchSlop) dragging = true
+                            if (dragging && (step.x != 0f || step.y != 0f)) onDelta(step.x, step.y)
+                        }
+                    } finally {
+                        active = false
+                        if (!dragging && travel <= viewConfiguration.touchSlop) onClick()
+                    }
+                }
+            },
+    ) {
+        Text(
+            stringResource(R.string.deck_surface_trackpad),
+            fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+            color = Color.White.copy(alpha = 0.35f),
+        )
+    }
+}
+
+@Composable
 private fun RowScope.KeyCap(
     label: String, weight: Float, lit: Boolean, locked: Boolean,
-    modifier: Modifier, onDown: () -> Unit, onUp: () -> Unit,
+    isSpace: Boolean = false,
+    modifier: Modifier, onDown: () -> Unit, onUp: (emitSpace: Boolean) -> Unit,
+    onSwipe: (() -> Unit)? = null,
 ) {
     val pal = LocalPalette.current
     val src = remember { MutableInteractionSource() }
@@ -165,6 +271,7 @@ private fun RowScope.KeyCap(
         when {
             down -> pal.signal.copy(alpha = 0.55f)
             lit -> pal.signal.copy(alpha = if (locked) 0.45f else 0.28f)
+            isSpace -> Color(0xFF232A38)
             else -> Color.White.copy(alpha = 0.07f)
         }, Motion.tw(160), label = "keyFill",
     )
@@ -173,14 +280,30 @@ private fun RowScope.KeyCap(
         modifier = modifier.weight(weight).fillMaxHeight()
             .background(fill, RoundedCornerShape(7.dp))
             .glideBorder(focused, RoundedCornerShape(7.dp), pal.signal, if (lit) pal.signal.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.12f))
-            .pointerInput(Unit) {
+            .pointerInput(onSwipe) {
                 awaitEachGesture {
-                    awaitFirstDown().consume()
+                    val downChange = awaitFirstDown()
+                    downChange.consume()
                     down = true; onDown()
+                    var lastX = downChange.position.x
+                    var swipeFired = false
                     try {
-                        waitForUpOrCancellation()?.consume()
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == downChange.id } ?: break
+                            change.consume()
+                            if (!change.pressed) break
+                            if (onSwipe != null) {
+                                val dx = change.position.x - lastX
+                                lastX = change.position.x
+                                // cn68：横向滑超过 2 倍触摸阈值 → 切中英文（纵向不动，避免误触）
+                                if (!swipeFired && kotlin.math.abs(dx) > viewConfiguration.touchSlop * 2) {
+                                    swipeFired = true
+                                    onSwipe.invoke()
+                                }
+                            }
+                        }
                     } finally {
-                        down = false; onUp()
+                        down = false; onUp(!swipeFired)
                     }
                 }
             }
@@ -189,7 +312,7 @@ private fun RowScope.KeyCap(
                 if (kc != KeyEvent.KEYCODE_BUTTON_A && kc != KeyEvent.KEYCODE_DPAD_CENTER && kc != KeyEvent.KEYCODE_ENTER) return@onPreviewKeyEvent false
                 when (e.type) {
                     KeyEventType.KeyDown -> if (!down) { down = true; onDown() }
-                    KeyEventType.KeyUp -> if (down) { down = false; onUp() }
+                    KeyEventType.KeyUp -> if (down) { down = false; onUp(true) }
                 }
                 true
             }

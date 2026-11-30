@@ -32,6 +32,9 @@ object SessionFiles {
         "usr/local/bin/droiddeck-desktop-window-rules" to "usr/local/bin/droiddeck-desktop-window-rules",
         "usr/local/bin/droiddeck-library-perms" to "usr/local/bin/droiddeck-library-perms",
         "usr/local/bin/droiddeck-ime" to "usr/local/bin/droiddeck-ime",
+        // cn67：自带编好的 plasma-keyboard（6.6.7 + 三处 initialize/顺序修复），
+        // 覆盖 apt 装的那个版本，否则虚拟键盘永远不显示
+        "usr/bin/plasma-keyboard" to "usr/bin/plasma-keyboard",
         // cn43：这三个原先只活在手机上，靠 apk后处理.sh 手贴；现在随包铺开
         "usr/local/bin/droiddeck-first-setup" to "usr/local/bin/droiddeck-first-setup",
         "usr/local/bin/droiddeck-perf" to "usr/local/bin/droiddeck-perf",

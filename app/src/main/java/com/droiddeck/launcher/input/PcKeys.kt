@@ -51,6 +51,50 @@ val PC_KEY_ROWS: List<List<PcKey>> = listOf(
 
 val PC_MODIFIERS: Set<Int> = setOf(42, 54, 29, 97, 56, 100, 125)
 
+// cn68：左右分体布局 —— 左手区 / 触摸板 / 右手区。
+// 只保留办公常用键（字母、数字行、修饰键、Tab/Enter/Backspace/空格），
+// 不要 F1-F12、不要方向键（主人 2026-12-01 明确要求）。
+val PC_KEY_ROWS_LEFT: List<List<PcKey>> = listOf(
+    listOf(
+        k("1", 2, shifted = "!"), k("2", 3, shifted = "@"), k("3", 4, shifted = "#"),
+        k("4", 5, shifted = "$"), k("5", 6, shifted = "%"),
+    ),
+    listOf(
+        k("q", 16), k("w", 17), k("e", 18), k("r", 19), k("t", 20),
+    ),
+    listOf(
+        k("a", 30), k("s", 31), k("d", 32), k("f", 33), k("g", 34),
+    ),
+    listOf(
+        k(R.string.pckb_key_shift, 42, 1.3f), k("z", 44), k("x", 45), k("c", 46), k("v", 47),
+    ),
+    listOf(
+        k(R.string.pckb_key_ctrl, 29, 1.3f), k(R.string.pckb_key_tab, 15, 1.3f),
+        k(" ", 57, 2.4f),   // 左空格：点=空格，左右滑=切中英文
+    ),
+)
+
+val PC_KEY_ROWS_RIGHT: List<List<PcKey>> = listOf(
+    listOf(
+        k("6", 7, shifted = "^"), k("7", 8, shifted = "&"), k("8", 9, shifted = "*"),
+        k("9", 10, shifted = "("), k("0", 11, shifted = ")"),
+    ),
+    listOf(
+        k("y", 21), k("u", 22), k("i", 23), k("o", 24), k("p", 25),
+    ),
+    listOf(
+        k("h", 35), k("j", 36), k("k", 37), k("l", 38), k(R.string.pckb_key_enter, 28, 1.5f),
+    ),
+    listOf(
+        k("b", 48), k("n", 49), k("m", 50), k(",", 51, shifted = "<"), k(".", 52, shifted = ">"),
+    ),
+    listOf(
+        k(" ", 57, 2.4f),   // 右空格：同上
+        k(R.string.pckb_key_backspace, 14, 1.3f),
+        k("中", -1, 1.2f),  // -1 = 特殊键（切中英文），由 UI 处理，不发按键
+    ),
+)
+
 // Sticky modifiers are excluded: hiding a locked modifier would leave it pressed forever.
 val PC_KEY_HIDDEN_GROUPS: Map<String, Set<Int>> = mapOf(
     "function" to ((59..68).toSet() + setOf(1, 87, 88)),
