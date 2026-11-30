@@ -383,19 +383,34 @@ PYFIX
 # DroidDeck 自带 libc 的 dcgettext/dgettext 是空实现，不注入则所有 KDE 程序是英文。
 export LD_PRELOAD="/usr/local/lib/libintl.so.8${LD_PRELOAD:+:$LD_PRELOAD}"
 
-# cn62: 看守 —— 2026-11-30 实测「会话起来了(kwin/ksmserver 都在)但 plasmashell 没起 → 黑屏」，
-# 手动跑 plasmashell 正常(RC=124 跑满不崩)，说明是自动启动这一环丢了。
-# 这里起一个后台看守：会话启动 20 秒后开始每 10 秒检查一次，plasmashell 不在就拉起。
-# 日志写 /tmp/dd-desktop.log（proot 内可见，能远程查），不再只写 App 私有目录。
+# cn62: 看守 —— 2026-11-30 实测「会话起来了(kwin/ksmserver 都在)但 plasmashell 没起 → 黑屏」。
+# cn63: 看守原来直接 setsid plasmashell，实测两个坑（日志实证）：
+#   ① 缺 DBUS_SESSION_BUS_ADDRESS → plasmashell 启动即报 "DBus session bus not found" 立刻退出
+#   ② LD_PRELOAD 只有 libintl 时 → "double free or corruption (!prev)"
+#      必须完整继承会话的 5 个库(intl×2 + ddsession + fakeinput + ddnatv-hook)
+# 所以拉起前先从会话进程 /proc/PID/environ 借这 4 个变量，实测 AFTER=1、零崩溃。
 : > /tmp/dd-desktop.log 2>/dev/null || true
 echo "== droiddeck-desktop $(date -u '+%Y-%m-%d %H:%M:%S UTC') ${DD_WIDTH:-1280}x${DD_HEIGHT:-720}" >> /tmp/dd-desktop.log
 (
     sleep 20
     for i in $(seq 1 2880); do
         if ! pgrep -x plasmashell >/dev/null 2>&1; then
-            echo "== watchdog $(date +%H:%M:%S): plasmashell 不在，拉起" >> /tmp/dd-desktop.log
+            SESS=$(pgrep -f 'plasma_session|kwin_wayland' 2>/dev/null | head -1)
+            BORROWED=""
+            if [ -n "$SESS" ] && [ -r "/proc/$SESS/environ" ]; then
+                for v in DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY XDG_RUNTIME_DIR LD_PRELOAD; do
+                    val=$(tr '\0' '\n' < "/proc/$SESS/environ" 2>/dev/null | grep "^$v=" | head -1)
+                    if [ -n "$val" ]; then export "$val"; BORROWED="$BORROWED $v"; fi
+                done
+            fi
+            echo "== watchdog $(date +%H:%M:%S): plasmashell 不在，拉起 (sess=${SESS:-none} 借到:${BORROWED:- none})" >> /tmp/dd-desktop.log
             setsid plasmashell >> /tmp/dd-desktop.log 2>&1 &
             sleep 18
+            if pgrep -x plasmashell >/dev/null 2>&1; then
+                echo "== watchdog $(date +%H:%M:%S): 拉起来了" >> /tmp/dd-desktop.log
+            else
+                echo "== watchdog $(date +%H:%M:%S): 拉起失败，20 秒后重试" >> /tmp/dd-desktop.log
+            fi
         fi
         sleep 10
     done
