@@ -2173,6 +2173,18 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (com.droiddeck.launcher.ui.AgentPet.handleBack(this, event)) return true
+        // cn50：安卓输入法提交的「非 ASCII 字符」（中文候选词）必须走 Wayland text-input 通道。
+        // 原来这类事件（KEYCODE_UNKNOWN + unicodeChar）会落到 super → Compose 文本输入，
+        // 被 App 自己吃掉，Linux 窗口收不到 —— 表现为「虚拟键盘打不出中文」。
+        // ASCII 仍走原来的按键路径（本来就正常），只拦 >0x7F 的字符。
+        if (event.keyCode == KeyEvent.KEYCODE_UNKNOWN && event.action == KeyEvent.ACTION_DOWN) {
+            val unicode = event.unicodeChar
+            if (unicode > 0x7F &&
+                com.droiddeck.launcher.session.BottomDesktop.state == com.droiddeck.launcher.session.BottomDesktop.State.RUNNING) {
+                com.droiddeck.launcher.session.BottomDesktop.sendText(String(Character.toChars(unicode)))
+                return true
+            }
+        }
         if (compatLaunch != null) {
             if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_BUTTON_B) {
                 if (event.action == KeyEvent.ACTION_UP) cancelCompatLaunch()
