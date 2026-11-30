@@ -20,13 +20,16 @@ object DiagnosticChannel {
     const val TOKEN = "droiddeck2026"
 
     @Volatile private var running = false
+    @Volatile private var lastError: String? = null
     private var server: ServerSocket? = null
     private var thread: Thread? = null
 
     fun start(context: Context) {
         if (running) return
         if (!DesktopPrefs.diagnosticChannel(context)) return
-        running = true
+        // cn64: running 不能先置位 —— 2026-11-30 实测「界面显示 8911/run 开启，电脑 curl 完全不通」：
+        // 旧代码先 running=true 再 bind，bind 抛异常时被 catch 静默吞掉，running 永远留在 true，
+        // 按钮就一直显示"开启"。改成 bind 成功后才置位，失败记进 lastError。
         val app = context.applicationContext
         // cn35：确保本机身份已生成，并同步给 Linux 侧（ddcontrol 的 /info 读同一个文件）
         runCatching {
@@ -35,9 +38,12 @@ object DiagnosticChannel {
         }
         thread = Thread({
             try {
-                val s = ServerSocket(PORT)
+                val s = ServerSocket()
                 s.reuseAddress = true
+                s.bind(java.net.InetSocketAddress(PORT))
                 server = s
+                lastError = null
+                running = true
                 while (running) {
                     val client = try {
                         s.accept()
@@ -47,7 +53,9 @@ object DiagnosticChannel {
                     Thread { handle(client, app) }.apply { isDaemon = true }.start()
                 }
             } catch (e: Exception) {
-                // 端口占用或权限问题：静默失败，不影响 App 正常使用
+                lastError = e.message ?: e.javaClass.simpleName
+            } finally {
+                running = false
             }
         }, "dd-diagnostic").apply { isDaemon = true }
         thread?.start()
@@ -60,6 +68,9 @@ object DiagnosticChannel {
     }
 
     fun running(): Boolean = running
+
+    /** cn64: 供界面显示真实状态，失败时带上原因（端口占用/权限）。 */
+    fun error(): String? = lastError
 
     private fun handle(socket: Socket, ctx: Context) {
         try {

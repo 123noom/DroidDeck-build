@@ -398,11 +398,16 @@ echo "== droiddeck-desktop $(date -u '+%Y-%m-%d %H:%M:%S UTC') ${DD_WIDTH:-1280}
             SESS=$(pgrep -f 'plasma_session|kwin_wayland' 2>/dev/null | head -1)
             BORROWED=""
             if [ -n "$SESS" ] && [ -r "/proc/$SESS/environ" ]; then
-                for v in DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY XDG_RUNTIME_DIR LD_PRELOAD; do
+                # 注意：WAYLAND_DISPLAY 不能借！plasma_session 自己是 wayland-0（外层合成器），
+                # 但应用必须连 kwin 的 wayland-1，否则 layer-shell / PlasmaWindowManagement
+                # 都拿不到 → 面板建不出来 → 踩坏堆 double free（2026-11-30 日志铁证）。
+                for v in DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR LD_PRELOAD; do
                     val=$(tr '\0' '\n' < "/proc/$SESS/environ" 2>/dev/null | grep "^$v=" | head -1)
                     if [ -n "$val" ]; then export "$val"; BORROWED="$BORROWED $v"; fi
                 done
             fi
+            export WAYLAND_DISPLAY=wayland-1
+            BORROWED="$BORROWED WAYLAND_DISPLAY=wayland-1(强制)"
             echo "== watchdog $(date +%H:%M:%S): plasmashell 不在，拉起 (sess=${SESS:-none} 借到:${BORROWED:- none})" >> /tmp/dd-desktop.log
             setsid plasmashell >> /tmp/dd-desktop.log 2>&1 &
             sleep 18

@@ -194,11 +194,26 @@ private fun MaintenanceDock(ctx: android.content.Context) {
             modifier = Modifier.padding(start = if (narrow) 20.dp else 44.dp, end = 20.dp),
         ) {
             HeroIconButton(Icons.Outlined.Terminal, "终端", null, "maint:term") { showTerm = true }
-            HeroIconButton(Icons.Outlined.Wifi, "远程通道", if (diagOn) FlathubTeal else null, "maint:diag") {
+            // cn64: 图标下加「已开/已关」文字；关的时候用灰色，开用青色。
+            // 另外 start() 改成异步 bind 了，立刻读 running() 会是 false，所以延迟再刷新一次。
+            HeroIconButton(
+                Icons.Outlined.Wifi, "远程通道",
+                if (diagOn) FlathubTeal else colors.onSurfaceVariant,
+                "maint:diag",
+                label = if (diagOn) "已开" else "已关",
+            ) {
                 if (diagOn) com.droiddeck.launcher.core.DiagnosticChannel.stop()
                 else com.droiddeck.launcher.core.DiagnosticChannel.start(ctx)
                 diagOn = com.droiddeck.launcher.core.DiagnosticChannel.running()
-                note = if (diagOn) "远程通道已开：电脑上 POST http://手机IP:8911/run（带 X-DD-Token 头）" else "远程通道已关"
+                scope.launch {
+                    kotlinx.coroutines.delay(800)
+                    diagOn = com.droiddeck.launcher.core.DiagnosticChannel.running()
+                    note = when {
+                        diagOn -> "远程通道已开：电脑上 POST http://手机IP:8911/run（带 X-DD-Token 头）"
+                        else -> com.droiddeck.launcher.core.DiagnosticChannel.error()
+                            ?.let { "远程通道没开起来：$it" } ?: "远程通道已关"
+                    }
+                }
             }
             HeroIconButton(Icons.Outlined.Refresh, "检查更新", null, "maint:upd") {
                 if (!checking) {
@@ -348,7 +363,7 @@ private fun DesktopDock(
 }
 
 @Composable
-private fun HeroIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, tint: Color?, id: String, onClick: (Rect?) -> Unit) {
+private fun HeroIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, tint: Color?, id: String, label: String? = null, onClick: (Rect?) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val pal = LocalPalette.current
     val src = remember { MutableInteractionSource() }
@@ -367,7 +382,18 @@ private fun HeroIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector
             .hoverable(src).clickable(interactionSource = src, indication = LocalIndication.current, role = Role.Button) { onClick(at) }
             .controllerConfirm { onClick(at) }
             .semantics { contentDescription = description },
-    ) { Icon(icon, null, tint = accent, modifier = Modifier.size(26.dp)) }
+    ) {
+        // cn64: 有 label 时在图标下面加一行小字（远程通道用来显示"已开/已关"，
+        // 之前只有 tint 变色，用户反馈分不清开还是关）
+        if (label == null) {
+            Icon(icon, null, tint = accent, modifier = Modifier.size(26.dp))
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Icon(icon, null, tint = accent, modifier = Modifier.size(22.dp))
+                Text(label, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
+            }
+        }
+    }
 }
 
 @Composable
