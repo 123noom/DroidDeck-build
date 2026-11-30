@@ -241,12 +241,22 @@ X-KDE-Wayland-VirtualKeyboard=true
 ENTRY
 # 2026-11-28 定制：外接键盘场景默认用 fcitx5（安卓键盘桥不弹虚拟键盘，物理键盘打不了中文）
 # 要用回安卓键盘（触屏打字）：钩子里写 export DD_USE_ANDROID_IME=1
+# cn65: 新增 DD_IME 选择，三选一（kwin 一次只能挂一个输入法）：
+#   DD_IME=maliit → Linux 原生虚拟键盘（自带拼音，触屏/折叠屏用）
+#   DD_IME=fcitx5 → fcitx5（蓝牙键盘中文用，默认）
+#   不设 = fcitx5；DD_USE_ANDROID_IME=1 仍是旧的安卓键盘桥，优先级最高
 input_method=$(kreadconfig6 --file kwinrc --group Wayland --key InputMethod 2>/dev/null)
+MALIIT_DESKTOP=/usr/share/applications/com.github.maliit.keyboard.desktop
 if [ "${DD_USE_ANDROID_IME:-0}" = 1 ]; then
   case $input_method in
     ''|*/droiddeck-ime.desktop) kwriteconfig6 --file kwinrc --group Wayland --key InputMethod /usr/local/share/applications/droiddeck-ime.desktop ;;
   esac
+elif [ "${DD_IME:-maliit}" = maliit ] && [ -f "$MALIIT_DESKTOP" ]; then
+  # cn65 默认走 maliit；要蓝牙键盘中文就设 DD_IME=fcitx5
+  kwriteconfig6 --file kwinrc --group Wayland --key InputMethod "$MALIIT_DESKTOP"
+  echo "== droiddeck-desktop: 输入法 = maliit（Linux 虚拟键盘）"
 else
+  [ "${DD_IME:-}" = maliit ] && echo "== droiddeck-desktop: 要 maliit 但没装，退回 fcitx5"
   for dd_ime in /usr/share/applications/fcitx5-wayland-launcher.desktop /usr/share/applications/org.fcitx.Fcitx5.desktop; do
     if [ -f "$dd_ime" ]; then
       kwriteconfig6 --file kwinrc --group Wayland --key InputMethod "$dd_ime"
