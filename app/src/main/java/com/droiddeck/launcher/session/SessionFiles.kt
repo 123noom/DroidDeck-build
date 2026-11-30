@@ -139,6 +139,10 @@ object SessionFiles {
             "usr/local/bin/droiddeck-fex" to "usr/local/bin/droiddeck-fex",
             "libddsession.so" to "usr/local/lib/libddsession.so",
             "libfakeinput.so" to "usr/local/lib/libfakeinput.so",
+            /* cn59: 中文补丁一直漏在这份铺设计划之外 —— 结果是装新包永远不更新
+               /usr/local/lib/libintl.so.8，手机上留着手动 push 的旧版本（cn53 时甚至是 0 字节），
+               "装了 cn57 还黑屏"就是这么来的。补进来之后每次装包都会按大小+可执行位重铺。 */
+            "usr/local/lib/libintl.so.8" to "usr/local/lib/libintl.so.8",
             "libddfastpath.so" to "usr/local/lib/libddfastpath.so",
             "libddnatv-hook.so" to "usr/lib/libddnatv-hook.so",
             "libddaudit.so" to "usr/local/lib/libddaudit.so",
