@@ -21,7 +21,7 @@ import com.termux.terminal.TerminalSessionClient
 import com.termux.view.TerminalView
 import com.termux.view.TerminalViewClient
 
-class SessionTerminalPanel(context: Context, private val keepShell: Boolean = false) : LinearLayout(context) {
+class SessionTerminalPanel(context: Context, private val keepShell: Boolean = false, private val systemShell: Boolean = false) : LinearLayout(context) {
     private var terminalSession: TerminalSession? = null
     private var terminalView: TerminalView? = null
     private var terminalPid = -1
@@ -45,8 +45,19 @@ class SessionTerminalPanel(context: Context, private val keepShell: Boolean = fa
             isFocusableInTouchMode = true
         }
         terminalView = view
-        val session = (if (keepShell) SessionTerminal.reuse(terminalClient) else null)
-            ?: SessionTerminal.create(terminalClient)?.also { if (keepShell) SessionTerminal.keep(it) }
+        val session = when {
+            // cn58: App 层系统 shell —— 不依赖 Linux 会话（黑屏/桌面崩溃时照样能敲命令自救）
+            systemShell -> TerminalSession(
+                arrayOf("/system/bin/sh"),
+                "/",
+                arrayOf("HOME=/", "PATH=/system/bin:/system/xbin:/vendor/bin", "TERM=xterm-256color"),
+                2000,
+                terminalClient,
+            )
+            keepShell -> SessionTerminal.reuse(terminalClient)
+                ?: SessionTerminal.create(terminalClient)?.also { SessionTerminal.keep(it) }
+            else -> SessionTerminal.create(terminalClient)
+        }
         if (session == null) {
             addView(TextView(context).apply {
                 text = context.getString(R.string.second_terminal_not_ready)

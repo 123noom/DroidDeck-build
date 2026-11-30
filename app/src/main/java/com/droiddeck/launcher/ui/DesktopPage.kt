@@ -94,6 +94,7 @@ import com.droiddeck.launcher.store.UserAppsState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.rememberCoroutineScope
 
 
 private val DESKTOP_TABS = modeSheetTabs(steam = false) + SheetTab.FILES
@@ -129,8 +130,12 @@ internal fun DesktopPage(s: FrontEndState, a: FrontEndActions, modifier: Modifie
         scrim = { lifted ->
             WallFade()
             Box(Modifier.graphicsLayer { val v = lifted(); alpha = 1f - v; translationY = -12.dp.toPx() * v }) {
-                // [cn47 定制] 恢复「应用」卡片行，但只显示已装应用（不显示模拟器/游戏）
-                if (true) DesktopDock(s, a, emptyList(), apps, openFrom = ::openFrom)
+                Column {
+                    // [cn47 定制] 恢复「应用」卡片行，但只显示已装应用（不显示模拟器/游戏）
+                    if (true) DesktopDock(s, a, emptyList(), apps, openFrom = ::openFrom)
+                    // cn58: 维护区（终端 / 远程通道 / 检查更新）
+                    MaintenanceDock(ctx)
+                }
             }
         },
         words = {
@@ -162,6 +167,94 @@ internal fun DesktopPage(s: FrontEndState, a: FrontEndActions, modifier: Modifie
 
 @Composable
 private fun compactDesktop() = LocalNarrowPane.current || LocalConfiguration.current.screenHeightDp < 600
+
+/* cn58: 首页「维护」区 —— 终端 / 远程通道 / 检查更新（效果图的维护区 + 黑屏教训）。
+   · 终端：App 内置 Termux 终端面板（依赖 Linux 会话在跑）
+   · 远程通道：DiagnosticChannel 8911 接口的开关与提示 —— 这个跑在 App 层，Linux 挂了也能救
+   · 检查更新：读局域网 latest.json 比对 versionCode */
+@Composable
+private fun MaintenanceDock(ctx: android.content.Context) {
+    val colors = MaterialTheme.colorScheme
+    val narrow = LocalNarrowPane.current
+    var showTerm by remember { mutableStateOf(false) }
+    var diagOn by remember { mutableStateOf(com.droiddeck.launcher.core.DiagnosticChannel.running()) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+        Text(
+            "维护", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(start = if (narrow) 20.dp else 44.dp, bottom = 8.dp),
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(start = if (narrow) 20.dp else 44.dp, end = 20.dp),
+        ) {
+            HeroIconButton(Icons.Outlined.Terminal, "终端", null, "maint:term") { showTerm = true }
+            HeroIconButton(Icons.Outlined.WifiTethering, "远程通道", if (diagOn) FlathubTeal else null, "maint:diag") {
+                if (diagOn) com.droiddeck.launcher.core.DiagnosticChannel.stop()
+                else com.droiddeck.launcher.core.DiagnosticChannel.start(ctx)
+                diagOn = com.droiddeck.launcher.core.DiagnosticChannel.running()
+                note = if (diagOn) "远程通道已开：电脑上 POST http://手机IP:8911/run（带 X-DD-Token 头）" else "远程通道已关"
+            }
+            HeroIconButton(Icons.Outlined.Refresh, "检查更新", null, "maint:upd") {
+                if (!checking) {
+                    checking = true
+                    note = "正在检查…"
+                    scope.launch {
+                        note = try {
+                            val body = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                val c = java.net.URL("http://192.168.1.8:8898/latest.json").openConnection() as java.net.HttpURLConnection
+                                c.connectTimeout = 4000
+                                c.readTimeout = 4000
+                                val t = c.inputStream.bufferedReader().use { it.readText() }
+                                c.disconnect()
+                                t
+                            }
+                            val vc = Regex("\"versionCode\"\\s*:\\s*(\\d+)").find(body)?.groupValues?.get(1)?.toIntOrNull()
+                            val vn = Regex("\"versionName\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1)
+                            when {
+                                vc == null -> "更新服务器没返回版本号"
+                                vc > 78 -> "有新版本 ${vn ?: vc}（当前 0.7.11-cn57）"
+                                else -> "已是最新（${vn ?: "cn57"}）"
+                            }
+                        } catch (e: Exception) {
+                            "检查失败：${e.message?.take(30) ?: "网络不通"}"
+                        }
+                        checking = false
+                    }
+                }
+            }
+        }
+        note?.let {
+            Text(
+                it, fontSize = 11.sp, color = colors.onSurfaceVariant, lineHeight = 16.sp,
+                modifier = Modifier.padding(start = if (narrow) 20.dp else 44.dp, end = 20.dp, top = 8.dp),
+            )
+        }
+    }
+    if (showTerm) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showTerm = false }) {
+            androidx.compose.material3.Surface(Modifier.fillMaxWidth().height(520.dp)) {
+                androidx.compose.foundation.layout.Column {
+                    androidx.compose.foundation.layout.Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("终端", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        androidx.compose.material3.TextButton(onClick = { showTerm = false }) { Text("关闭") }
+                    }
+                    androidx.compose.ui.viewinterop.AndroidView(
+                        factory = { c -> com.droiddeck.launcher.ui.SessionTerminalPanel(c, systemShell = true) },
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun DesktopDock(
