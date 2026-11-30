@@ -247,16 +247,32 @@ ENTRY
 #   不设 = fcitx5；DD_USE_ANDROID_IME=1 仍是旧的安卓键盘桥，优先级最高
 input_method=$(kreadconfig6 --file kwinrc --group Wayland --key InputMethod 2>/dev/null)
 MALIIT_DESKTOP=/usr/share/applications/com.github.maliit.keyboard.desktop
+PLASMA_KB_DESKTOP=/usr/share/applications/org.kde.plasma.keyboard.desktop
 if [ "${DD_USE_ANDROID_IME:-0}" = 1 ]; then
   case $input_method in
     ''|*/droiddeck-ime.desktop) kwriteconfig6 --file kwinrc --group Wayland --key InputMethod /usr/local/share/applications/droiddeck-ime.desktop ;;
   esac
-elif [ "${DD_IME:-maliit}" = maliit ] && [ -f "$MALIIT_DESKTOP" ]; then
-  # cn65 默认走 maliit；要蓝牙键盘中文就设 DD_IME=fcitx5
+elif [ "${DD_IME:-plasma}" = maliit ] && [ -f "$MALIIT_DESKTOP" ]; then
   kwriteconfig6 --file kwinrc --group Wayland --key InputMethod "$MALIIT_DESKTOP"
-  echo "== droiddeck-desktop: 输入法 = maliit（Linux 虚拟键盘）"
+  echo "== droiddeck-desktop: 输入法 = maliit（Qt5，proot 下会反复重连崩溃，仅供对比）"
+elif [ "${DD_IME:-plasma}" != fcitx5 ] && [ -f "$PLASMA_KB_DESKTOP" ]; then
+  # cn66 默认：KDE 原生 plasma-keyboard（纯 Qt6，与 kwin 同代，避开 Qt5 在 proot 的重连 bug）
+  kwriteconfig6 --file kwinrc --group Wayland --key InputMethod "$PLASMA_KB_DESKTOP"
+  kwriteconfig6 --file kwinrc --group Wayland --key VirtualKeyboardEnabled true
+  # kwin 启动时 m_enabled 默认 false，plasmashell 又认为不支持原生输入法(protocol: 0)不会去开。
+  # 所以必须在会话内(有 D-Bus)主动打开，否则 kwin 永远不启动键盘进程。
+  mkdir -p "$HOME/.config/autostart"
+  cat > "$HOME/.config/autostart/droiddeck-vk-enable.desktop" <<'VKE'
+[Desktop Entry]
+Type=Application
+Name=DroidDeck Virtual Keyboard Enabler
+Comment=会话内打开 kwin 虚拟键盘开关（否则 kwin 不启动 plasma-keyboard）
+Exec=sh -c "sleep 10; qdbus6 org.kde.KWin /VirtualKeyboard org.kde.kwin.VirtualKeyboard.enabled true"
+X-KDE-autostart-after=panel
+NoDisplay=true
+VKE
+  echo "== droiddeck-desktop: 输入法 = plasma-keyboard（KDE 原生虚拟键盘）"
 else
-  [ "${DD_IME:-}" = maliit ] && echo "== droiddeck-desktop: 要 maliit 但没装，退回 fcitx5"
   for dd_ime in /usr/share/applications/fcitx5-wayland-launcher.desktop /usr/share/applications/org.fcitx.Fcitx5.desktop; do
     if [ -f "$dd_ime" ]; then
       kwriteconfig6 --file kwinrc --group Wayland --key InputMethod "$dd_ime"
