@@ -382,8 +382,30 @@ PYFIX
 # cn42: 给 Plasma 会话注入 libintl.so.8，桌面启动的所有程序都能继承翻译能力。
 # DroidDeck 自带 libc 的 dcgettext/dgettext 是空实现，不注入则所有 KDE 程序是英文。
 export LD_PRELOAD="/usr/local/lib/libintl.so.8${LD_PRELOAD:+:$LD_PRELOAD}"
+
+# cn62: 看守 —— 2026-11-30 实测「会话起来了(kwin/ksmserver 都在)但 plasmashell 没起 → 黑屏」，
+# 手动跑 plasmashell 正常(RC=124 跑满不崩)，说明是自动启动这一环丢了。
+# 这里起一个后台看守：会话启动 20 秒后开始每 10 秒检查一次，plasmashell 不在就拉起。
+# 日志写 /tmp/dd-desktop.log（proot 内可见，能远程查），不再只写 App 私有目录。
+: > /tmp/dd-desktop.log 2>/dev/null || true
+echo "== droiddeck-desktop $(date -u '+%Y-%m-%d %H:%M:%S UTC') ${DD_WIDTH:-1280}x${DD_HEIGHT:-720}" >> /tmp/dd-desktop.log
+(
+    sleep 20
+    for i in $(seq 1 2880); do
+        if ! pgrep -x plasmashell >/dev/null 2>&1; then
+            echo "== watchdog $(date +%H:%M:%S): plasmashell 不在，拉起" >> /tmp/dd-desktop.log
+            setsid plasmashell >> /tmp/dd-desktop.log 2>&1 &
+            sleep 18
+        fi
+        sleep 10
+    done
+) &
+DD_WATCHDOG=$!
+
 dbus-run-session -- startplasma-wayland
 rc=$?
+kill "$DD_WATCHDOG" 2>/dev/null
+pkill -f 'seq 1 2880' 2>/dev/null
 /usr/local/bin/droiddeck-pipewire stop
 echo "== droiddeck-desktop: Plasma ended ($rc)"
 # 2026-11-28 定制：桌面模式退出后不自动跳 Steam 大屏（当电脑用）
