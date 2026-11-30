@@ -102,7 +102,16 @@ class KeyboardHost(
 
     fun type(text: CharSequence?) {
         if (text.isNullOrEmpty()) return
-        val events = map.getEvents(text.toString().toCharArray())
+        val s = text.toString()
+        // cn52: 汉字/emoji 在 evdev 键码表里没有对应项，GuestKeys.send 会因 evdev<=0 直接 return false
+        // 把字丢掉 —— Gboard 明明出了中文，到 Linux 侧就没了（虚拟键盘打不出中文的真正原因）。
+        // 这类字符改走 Wayland 文本通道直送焦点窗口：Gboard 已经完成组词，不需要 fcitx 再解析，
+        // 送过去的直接就是汉字。纯 ASCII 仍走原键码路径，交给 fcitx 处理（英文/符号行为不变）。
+        if (s.any { it.code > 0x7f }) {
+            com.droiddeck.launcher.session.BottomDesktop.sendText(s)
+            return
+        }
+        val events = map.getEvents(s.toCharArray())
         if (events != null) {
             for (event in events) sendKeyEvent(event)
         } else {
