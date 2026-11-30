@@ -329,19 +329,56 @@ if ! /usr/local/bin/droiddeck-pipewire start; then
   echo "== pipewire: not running; screen capture has no picture"
 fi
 echo "== droiddeck-desktop: Plasma on $WAYLAND_DISPLAY"
-# cn50: 清掉残缺的 plasmoid —— 只剩 metadata.json、没有 ui/main.qml 的组件会让 plasma
-# 加载失败并踩坏堆，表现为「进桌面直接黑屏」（plasmashell Aborted: double free / realloc invalid old size）。
-# 本机实测元凶是 Kubuntu 自带的 org.kde.plasma.minimizeall / kickerdash（QML 在镜像制作时丢了）。
-# 移走而不是删除，便于事后排查；下次启动还会再检查一次（幂等）。
-for _dd_bad in org.kde.plasma.minimizeall org.kde.plasma.kickerdash; do
-  _dd_dir="/usr/share/plasma/plasmoids/$_dd_bad"
-  if [ -d "$_dd_dir" ] && [ ! -f "$_dd_dir/ui/main.qml" ]; then
-    mkdir -p /var/lib/droiddeck-broken-plasmoids 2>/dev/null
-    rm -rf "/var/lib/droiddeck-broken-plasmoids/$_dd_bad" 2>/dev/null
-    mv "$_dd_dir" "/var/lib/droiddeck-broken-plasmoids/" 2>/dev/null &&
-      echo "== droiddeck-desktop: moved broken plasmoid $_dd_bad aside (missing ui/main.qml)"
-  fi
-done
+# cn50: 清理残缺 plasmoid（本机实测真凶：Kubuntu 自带的 minimizeall / kickerdash 只剩 metadata.json，
+# ui/main.qml 在镜像制作时丢了）。缺 QML 会让 plasma 加载失败并踩坏堆 →
+# 「进桌面直接黑屏」（plasmashell Aborted: double free / realloc invalid old size）。
+# 两件事都要做，少一件仍会崩：
+#   ① 把残缺目录挪走；② 从面板布局 appletsrc 里删掉对它们的引用（只挪目录，布局还引用 → 启动就崩）。
+python3 - <<'PYFIX' 2>/dev/null || echo "== droiddeck-desktop: layout cleanup skipped"
+import os, re, shutil
+P = '/root/.config/plasma-org.kde.plasma.desktop-appletsrc'
+DROP = {'org.kde.plasma.minimizeall', 'org.kde.plasma.kickerdash'}
+# ① 目录：缺 ui/main.qml 的才动
+for name in DROP:
+    d = '/usr/share/plasma/plasmoids/' + name
+    if os.path.isdir(d) and not os.path.isfile(os.path.join(d, 'ui', 'main.qml')):
+        dst = '/var/lib/droiddeck-broken-plasmoids'
+        os.makedirs(dst, exist_ok=True)
+        shutil.rmtree(os.path.join(dst, name), ignore_errors=True)
+        try:
+            shutil.move(d, dst)
+            print('== droiddeck-desktop: moved broken plasmoid', name)
+        except Exception:
+            pass
+# ② 布局：按 plugin= 名反查 applet id，删段并从 applets= 列表摘掉
+if os.path.exists(P):
+    txt = open(P, encoding='utf-8').read()
+    if any(x in txt for x in DROP):
+        ids, cur = set(), None
+        for ln in txt.split('\n'):
+            m = re.match(r'\[Containments\]\[\d+\]\[Applets\]\[(\d+)\]$', ln)
+            if m:
+                cur = m.group(1)
+            elif ln.startswith('['):
+                cur = None
+            elif cur and ln.startswith('plugin=') and ln[7:].strip() in DROP:
+                ids.add(cur)
+        if ids:
+            shutil.copy2(P, P + '.bak-droiddeck')
+            out, skip = [], False
+            for ln in txt.split('\n'):
+                if ln.startswith('['):
+                    m = re.match(r'\[Containments\]\[\d+\]\[Applets\]\[(\d+)\]', ln)
+                    skip = bool(m and m.group(1) in ids)
+                if not skip:
+                    out.append(ln)
+            for i, ln in enumerate(out):
+                if ln.startswith('applets='):
+                    kept = [x for x in ln[8:].split(',') if x and x not in ids]
+                    out[i] = 'applets=' + ','.join(kept)
+            open(P, 'w', encoding='utf-8').write('\n'.join(out))
+            print('== droiddeck-desktop: dropped applet refs', sorted(ids))
+PYFIX
 # cn42: 给 Plasma 会话注入 libintl.so.8，桌面启动的所有程序都能继承翻译能力。
 # DroidDeck 自带 libc 的 dcgettext/dgettext 是空实现，不注入则所有 KDE 程序是英文。
 export LD_PRELOAD="/usr/local/lib/libintl.so.8${LD_PRELOAD:+:$LD_PRELOAD}"

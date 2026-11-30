@@ -1180,6 +1180,15 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             androidx.compose.runtime.LaunchedEffect(AgentGuest.gameTextField, AgentGuest.gameProgram) { onGameTextField(AgentGuest.gameTextField) }
             androidx.compose.runtime.LaunchedEffect(wowChat.request) { placeWowChat() }
             androidx.compose.runtime.LaunchedEffect(pipUi, pcKeyboardOpen) { updateDesktopKeyboardButton() }
+            // cn50: 键盘按钮状态自愈。原来只在 pipUi/pcKeyboardOpen 变化和 IME 回调时刷新，
+            // 「会话刚进入桌面模式」这个时刻没人触发 → 按钮停留在隐藏，之后再也不会出现。
+            // 这里每 1.5 秒自检一次（函数内部有 early return，开销可忽略），状态不对立刻纠正。
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                while (true) {
+                    updateDesktopKeyboardButton()
+                    kotlinx.coroutines.delay(1500)
+                }
+            }
             val keyboardRequestsSeen = androidx.compose.runtime.remember { intArrayOf(AgentGuest.keyboardRequests) }
             androidx.compose.runtime.LaunchedEffect(AgentGuest.keyboardRequests) {
                 if (AgentGuest.keyboardRequests != keyboardRequestsSeen[0]) {
