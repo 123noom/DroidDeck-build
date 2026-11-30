@@ -89,4 +89,7 @@ install -Dm644 tools/linuxfs/desktop/droiddeck-gpu "$D/usr/local/bin/droiddeck-g
 install -Dm644 tools/linuxfs/desktop/droiddeck-desktop-gpu "$D/usr/local/bin/droiddeck-desktop-gpu"
 install -Dm644 tools/linuxfs/desktop/kwin_wayland_wrapper "$D/usr/local/bin/kwin_wayland_wrapper"
 install -Dm644 tools/linuxfs/desktop/firefox-droiddeck.js "$D/usr/lib/firefox/defaults/pref/droiddeck.js"
+# 自带的 plasma-keyboard 6.6.7（三处补丁：InputMethod initialize / InputPanelShellIntegration initialize /
+# create 与 setShellIntegration 的顺序）。原来漏了这行 → 文件从来没进过包，装完手机上是空的。
+install -Dm755 tools/linuxfs/usr/bin/plasma-keyboard "$D/usr/bin/plasma-keyboard"
 ls -lR "$D"
