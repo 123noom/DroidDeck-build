@@ -150,7 +150,7 @@ internal fun DesktopPage(s: FrontEndState, a: FrontEndActions, modifier: Modifie
         // 卸载桌面从「设置 → Linux 桌面」进，不在首页露出。
         beside = {},
         rows = { tab ->
-            if (tab == SheetTab.FILES) DesktopFiles(s, a)
+            if (tab == SheetTab.FILES) DesktopFiles(s, a, onAdd = { if (!s.busy) adding = true })
             else a.modeSheet(mode, tab, SheetExtras(
                 performance = { PerformanceLink(a, "desktop", SheetTab.SESSION) },
                 drivers = { summary -> DriversLink(a, summary, "desktop", stringResource(R.string.hop_from_play)) },
@@ -356,8 +356,15 @@ private fun DesktopCard(
 }
 
 @Composable
-private fun DesktopFiles(s: FrontEndState, a: FrontEndActions) {
+private fun DesktopFiles(s: FrontEndState, a: FrontEndActions, onAdd: () -> Unit = {}) {
     val ctx = LocalContext.current
+    // cn55: 「添加应用」原来只挂在首页的 ＋ 按钮上，首页按效果图精简后没有它了，
+    // 但它是添加自定义脚本/flatpak 的唯一入口 —— 挪到这里，功能不丢、首页不重复。
+    SettingsGroup(stringResource(R.string.user_apps_section)) {
+        SettingsRow(stringResource(R.string.user_apps_add), stringResource(R.string.user_apps_section)) {
+            SecondaryButton(stringResource(R.string.user_apps_add), compact = true, onClick = onAdd)
+        }
+    }
     SettingsGroup(stringResource(R.string.setup_tool_files)) {
         SettingsRow(stringResource(R.string.setup_tool_files), stringResource(R.string.setup_tool_files_hint)) {
             SecondaryButton(stringResource(R.string.store_open), compact = true, onClick = a.onFiles)
