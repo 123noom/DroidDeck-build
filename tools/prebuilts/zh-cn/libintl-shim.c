@@ -23,6 +23,34 @@
 #include <locale.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+
+/* cn57 关键修复（2026-11-30 实测定性）：
+   DroidDeck 上游的 libddsession.so（会话挂起/恢复 hook 库）劫持了 open/access/closedir/
+   freeifaddrs 等一堆系统调用。我们的 load_catalog 用 fopen/fread/access 读 .mo 时走它的 hook，
+   和它的内部状态互相踩 → "realloc(): invalid old size" → plasmashell Aborted → 黑屏。
+   实测：mini shim（零 IO、零 malloc）与 libddsession 共存不崩；带文件读取的实现必崩。
+   解法：读文件全部用 syscall() 直调内核，完全绕开 LD_PRELOAD 的 hook 层。 */
+static int raw_open_ro(const char *p)
+{
+    return (int)syscall(SYS_openat, AT_FDCWD, p, O_RDONLY | O_CLOEXEC, 0);
+}
+static ssize_t raw_read(int fd, void *buf, size_t n)
+{
+    return syscall(SYS_read, fd, buf, n);
+}
+static int raw_close(int fd)
+{
+    return (int)syscall(SYS_close, fd);
+}
+static long raw_size(int fd)
+{
+    struct stat st;
+    if (syscall(SYS_fstat, fd, &st) != 0) return -1;
+    return (long)st.st_size;
+}
 
 #define MAX_CATALOGS 32
 #define MAX_LOCALES 6
@@ -109,7 +137,6 @@ static int locale_candidates(char out[][64], int max)
 /* .mo 格式：magic 0x950412de；off 8=条目数，12=原串表，16=译串表；每表每条 8 字节(len,pos) */
 static int load_catalog(struct catalog *c)
 {
-    FILE *f;
     long sz;
     unsigned char *d;
     unsigned int nstrings, orig_off, trans_off, i;
@@ -117,16 +144,23 @@ static int load_catalog(struct catalog *c)
     if (c->loaded) return c->entries != NULL;
     c->loaded = 1;
 
-    f = fopen(c->path, "rb");
-    if (!f) return 0;
-    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return 0; }
-    sz = ftell(f);
-    if (sz <= 0 || sz > (long)(200 * 1024 * 1024)) { fclose(f); return 0; }
-    rewind(f);
-    d = (unsigned char *)malloc((size_t)sz);
-    if (!d) { fclose(f); return 0; }
-    if (fread(d, 1, (size_t)sz, f) != (size_t)sz) { free(d); fclose(f); return 0; }
-    fclose(f);
+    /* cn57: 全部走 raw syscall，避开 libddsession 对 fopen/access 的 hook */
+    {
+        int fd = raw_open_ro(c->path);
+        long got = 0;
+        if (fd < 0) return 0;
+        sz = raw_size(fd);
+        if (sz <= 0 || sz > (long)(200 * 1024 * 1024)) { raw_close(fd); return 0; }
+        d = (unsigned char *)malloc((size_t)sz);
+        if (!d) { raw_close(fd); return 0; }
+        while (got < sz) {
+            ssize_t r = raw_read(fd, d + got, (size_t)(sz - got));
+            if (r <= 0) break;
+            got += r;
+        }
+        raw_close(fd);
+        if (got != sz) { free(d); return 0; }
+    }
 
     if (rd32(d) != 0x950412de) { free(d); return 0; }
 
@@ -169,7 +203,12 @@ static struct catalog *get_catalog(const char *domain)
         char p[PATH_MAX];
         if (locs[i][0] == 'C' || locs[i][0] == 'P' || locs[i][0] == 'E' || locs[i][0] == 0) continue;
         snprintf(p, sizeof p, "%s/%s/LC_MESSAGES/%s.mo", g_domain_dir, locs[i], domain);
-        if (access(p, R_OK) != 0) continue;
+        /* cn57: 不用 access()（被 libddsession hook），直接走 syscall 探测 */
+        {
+            int probe = raw_open_ro(p);
+            if (probe < 0) continue;
+            raw_close(probe);
+        }
 
         for (j = 0; j < g_catalog_count; j++)
             if (strcmp(g_catalogs[j].path, p) == 0) return &g_catalogs[j];
@@ -203,18 +242,29 @@ static const char *do_translate_locked(const char *domain, const char *msgid)
 }
 
 /* 加锁外壳：并发安全，禁止重入（重入时返回原文，不递归取锁） */
-static const char *do_translate(const char *domain, const char *msgid)
+static char *do_translate(const char *domain, const char *msgid)
 {
     const char *res;
 
-    if (!msgid || !*msgid) return msgid;
-    if (g_in_translate) return msgid;
+    if (!msgid || !*msgid) return (char *)msgid;
+    if (g_in_translate) return (char *)msgid;
     g_in_translate = 1;
     pthread_mutex_lock(&g_lock);
     res = do_translate_locked(domain, msgid);
     pthread_mutex_unlock(&g_lock);
     g_in_translate = 0;
-    return res;
+
+    /* cn57 关键修复（2026-11-30 实测定性）：**必须返回独立 malloc 副本，不能返回 .mo 内存里的指针**。
+       实测：正常加载 .mo 但不返回其中指针 → plasmashell RC=124 不崩；
+       返回 .mo 内指针 → "realloc(): invalid old size" → Aborted → 黑屏。
+       原因：某个调用方（glib/Qt 链路）对 gettext 返回值做 realloc，而 .mo 内存不是独立 malloc 块。
+       副本是独立的 malloc 块，free/realloc 都合法。代价：每次翻译多一次 malloc，
+       调用方若不释放会有少量泄漏（单条几十字节，可接受）。 */
+    if (!res || res == msgid) return (char *)msgid;
+    {
+        char *dup = strdup(res);
+        return dup ? dup : (char *)msgid;
+    }
 }
 
 /* ---- 导出给 libc 覆盖用的 gettext API ---- */
@@ -264,10 +314,9 @@ char *dgettext(const char *domainname, const char *msgid) { return (char *)do_tr
 char *dcgettext(const char *domainname, const char *msgid, int category)
 { (void)category; return (char *)do_translate(domainname, msgid); }
 
-/* 复数形式简化为取单/复数原文（界面文字够用） */
-char *ngettext(const char *msgid, const char *msgid_plural, unsigned long int n)
-{ return (char *)(n == 1 ? do_translate(g_current_domain, msgid) : do_translate(g_current_domain, msgid_plural)); }
-char *dngettext(const char *domainname, const char *msgid, const char *msgid_plural, unsigned long int n)
-{ return (char *)(n == 1 ? do_translate(domainname, msgid) : do_translate(domainname, msgid_plural)); }
-char *dcngettext(const char *domainname, const char *msgid, const char *msgid_plural, unsigned long int n, int c)
-{ (void)c; return (char *)(n == 1 ? do_translate(domainname, msgid) : do_translate(domainname, msgid_plural)); }
+/* cn57 关键修复（2026-11-30 实测定性）：**不要覆盖 ngettext/dngettext/dcngettext**。
+   glib 的复数翻译内部对返回值做 realloc，我们的实现返回的是 .mo 内存里的指针（不是独立 malloc 块），
+   glib realloc 它 → "realloc(): invalid old size" → plasmashell Aborted → 黑屏。
+   实测：只覆盖 gettext/dgettext/dcgettext 时 plasmashell RC=124 跑满不崩；
+   带上 ngettext 系列必崩。复数文案（"%d 个项目"）退回英文，界面可接受。
+   注意：ngettext 系列一律不导出（下面没有定义），glibc 原版继续生效。 */
