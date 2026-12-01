@@ -1408,7 +1408,6 @@
     <string name="proton_install_now">Cài ngay</string>
     <string name="proton_cancel_queued">Hủy hàng chờ</string>
     <string name="pckb_android">Bàn phím Android</string>
-    <string name="pckb_hide">Ẩn  ✕</string>
     <string name="pckb_size">Kích thước trên màn hình</string>
     <string name="pckb_size_hint">Tỷ lệ màn hình mà bàn phím chiếm, bao gồm cả thanh tiêu đề.</string>
     <string name="pckb_opacity">Độ mờ</string>

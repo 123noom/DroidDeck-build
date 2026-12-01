@@ -1431,7 +1431,6 @@
     <string name="proton_install_now">Zainstaluj teraz</string>
     <string name="proton_cancel_queued">Anuluj oczekujące</string>
     <string name="pckb_android">Klawiatura Android</string>
-    <string name="pckb_hide">Ukryj  ✕</string>
     <string name="pckb_size">Rozmiar na ekranie</string>
     <string name="pckb_size_hint">Część ekranu zajmowana przez klawiaturę, wliczając nagłówek.</string>
     <string name="pckb_opacity">Krycie</string>

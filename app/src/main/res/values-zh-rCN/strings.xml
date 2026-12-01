@@ -1604,7 +1604,6 @@
     <string name="proton_install_now">立即安装</string>
     <string name="proton_cancel_queued">取消排队</string>
     <string name="pckb_android">Android 键盘</string>
-    <string name="pckb_hide">隐藏 ✕</string>
     <string name="pckb_size">屏幕占比</string>
     <string name="pckb_size_hint">键盘占屏幕的比例，含标题栏</string>
     <string name="pckb_opacity">不透明度</string>

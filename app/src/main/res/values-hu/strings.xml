@@ -1415,7 +1415,6 @@
     <string name="proton_install_now">Telepítés most</string>
     <string name="proton_cancel_queued">Várakozó megszakítása</string>
     <string name="pckb_android">Android billentyűzet</string>
-    <string name="pckb_hide">Elrejtés  ✕</string>
     <string name="pckb_size">Méret a képernyőn</string>
     <string name="pckb_size_hint">A képernyő hányadát foglalja el a billentyűzet, a fejlécet is beleszámítva.</string>
     <string name="pckb_opacity">Átlátszatlanság</string>

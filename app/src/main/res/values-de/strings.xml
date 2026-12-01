@@ -1407,7 +1407,6 @@
     <string name="proton_install_now">Jetzt installieren</string>
     <string name="proton_cancel_queued">Vormerkung abbrechen</string>
     <string name="pckb_android">Android-Tastatur</string>
-    <string name="pckb_hide">Ausblenden  ✕</string>
     <string name="pckb_size">Größe auf dem Bildschirm</string>
     <string name="pckb_size_hint">Anteil des Bildschirms, den die Tastatur einnimmt, inklusive Kopfzeile.</string>
     <string name="pckb_opacity">Deckkraft</string>

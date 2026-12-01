@@ -1415,7 +1415,6 @@
     <string name="proton_install_now">Installer nu</string>
     <string name="proton_cancel_queued">Annuller afventende</string>
     <string name="pckb_android">Android-tastatur</string>
-    <string name="pckb_hide">Skjul  ✕</string>
     <string name="pckb_size">Størrelse på skærmen</string>
     <string name="pckb_size_hint">Den del af skærmen, tastaturet fylder, inklusive header.</string>
     <string name="pckb_opacity">Uigennemsigtighed</string>

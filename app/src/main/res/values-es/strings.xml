@@ -1423,7 +1423,6 @@
     <string name="proton_install_now">Instalar ahora</string>
     <string name="proton_cancel_queued">Cancelar en cola</string>
     <string name="pckb_android">Teclado de Android</string>
-    <string name="pckb_hide">Ocultar  ✕</string>
     <string name="pckb_size">Tamaño en pantalla</string>
     <string name="pckb_size_hint">Proporción de la pantalla que ocupa el teclado, cabecera incluida.</string>
     <string name="pckb_opacity">Opacidad</string>

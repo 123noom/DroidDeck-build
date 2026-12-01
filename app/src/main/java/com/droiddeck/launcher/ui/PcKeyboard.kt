@@ -9,8 +9,6 @@ import android.view.KeyEvent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -23,13 +21,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,8 +66,6 @@ private const val KEY_SPACE = 57
 @Composable
 fun PcKeyboard(
     sendKey: (Int, Boolean) -> Unit,
-    onAndroidKeyboard: () -> Unit,
-    onClose: () -> Unit,
     onPointerDelta: (Float, Float) -> Unit = { _, _ -> },
     onPointerClick: () -> Unit = {},
     onImeToggle: () -> Unit = {},
@@ -130,10 +124,6 @@ fun PcKeyboard(
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(24.dp)) {
                     Text(stringResource(R.string.drawer_pc_keyboard), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant)
-                    Spacer(Modifier.weight(1f))
-                    HeaderButton(stringResource(R.string.pckb_android), onAndroidKeyboard)
-                    Spacer(Modifier.width(8.dp))
-                    HeaderButton(stringResource(R.string.pckb_hide), onClose)
                 }
                 // cn68：左半键盘 / 中间触摸板 / 右半键盘
                 // cn69 修正：这一排必须钉死高度。
@@ -317,19 +307,4 @@ private fun RowScope.KeyCap(
             color = Color.White, textAlign = TextAlign.Center, maxLines = 1,
         )
     }
-}
-
-@Composable
-private fun HeaderButton(text: String, onClick: () -> Unit) {
-    val pal = LocalPalette.current
-    val src = remember { MutableInteractionSource() }
-    val focused by src.collectIsFocusedAsState()
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier.fillMaxHeight()
-            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(7.dp))
-            .glideBorder(focused, RoundedCornerShape(7.dp), pal.signal, Color.White.copy(alpha = 0.14f))
-            .clickable(role = androidx.compose.ui.semantics.Role.Button, interactionSource = src, indication = LocalIndication.current, onClick = onClick)
-            .padding(horizontal = 12.dp),
-    ) { Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
 }

@@ -1415,7 +1415,6 @@
     <string name="proton_install_now">Nu installeren</string>
     <string name="proton_cancel_queued">Wachtrij annuleren</string>
     <string name="pckb_android">Android-toetsenbord</string>
-    <string name="pckb_hide">Verbergen  ✕</string>
     <string name="pckb_size">Grootte op scherm</string>
     <string name="pckb_size_hint">Het deel van het scherm dat het toetsenbord inneemt, inclusief de header.</string>
     <string name="pckb_opacity">Dekking</string>

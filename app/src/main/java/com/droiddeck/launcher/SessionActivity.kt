@@ -339,7 +339,6 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private var penDown = false
     private val penStream = PenStream(WaylandCompositor::nativeSendPen)
     private var keyboard: KeyboardHost? = null
-    private var desktopKeyboardButton: com.droiddeck.launcher.input.DesktopKeyboardButton? = null
     private var lastUserPressMs = 0L
     private var pressDownX = 0f
     private var pressDownY = 0f
@@ -924,8 +923,6 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             host.onImeChanged = ::onPrimaryImeChanged
             root.addView(host)
         }
-        desktopKeyboardButton = com.droiddeck.launcher.input.DesktopKeyboardButton(this) { showPrimaryKeyboard() }
-            .also { root.addView(it) }
         touchpad = TouchpadGestures(PointerGestures.slop(this), pointerListener)
         directTouchHold = DirectTouchHold(PointerGestures.slop(this), pointerListener, directTouchSink)
         touchSlop = PointerGestures.slop(this)
@@ -1155,18 +1152,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             androidx.compose.runtime.LaunchedEffect(AgentGuest.gameTextField, AgentGuest.gameProgram) { onGameTextField(AgentGuest.gameTextField) }
             androidx.compose.runtime.LaunchedEffect(wowChat.request) { placeWowChat() }
             androidx.compose.runtime.LaunchedEffect(pipUi, pcKeyboardOpen, keyboardHiddenOnInner) {
-                updateDesktopKeyboardButton()
                 // cn71：键盘开/关时重算 sessionRoot 的底部内边距，让 Linux 桌面跟着缩/还原
                 applyNotchInset()
-            }
-            // cn50: 键盘按钮状态自愈。原来只在 pipUi/pcKeyboardOpen 变化和 IME 回调时刷新，
-            // 「会话刚进入桌面模式」这个时刻没人触发 → 按钮停留在隐藏，之后再也不会出现。
-            // 这里每 1.5 秒自检一次（函数内部有 early return，开销可忽略），状态不对立刻纠正。
-            androidx.compose.runtime.LaunchedEffect(Unit) {
-                while (true) {
-                    updateDesktopKeyboardButton()
-                    kotlinx.coroutines.delay(1500)
-                }
             }
             val keyboardRequestsSeen = androidx.compose.runtime.remember { intArrayOf(AgentGuest.keyboardRequests) }
             androidx.compose.runtime.LaunchedEffect(AgentGuest.keyboardRequests) {
@@ -1388,9 +1375,6 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                 // 而加载中本来也用不上键盘；加载结束后 pcKeyboardShown() 自然让它出现。
                 if (pcKeyboardShown() && !loading.visible) com.droiddeck.launcher.ui.PcKeyboard(
                     sendKey = { code, down -> if (CompositorHost.isStarted) sendGuestKey(code, down, 32) },
-                    // cn76：内屏常驻时这两个按钮＝暂时隐藏（桌面尺寸不动，下方留空），划边缘可再叫出来
-                    onAndroidKeyboard = { pcKeyboardOpen = false; if (desktopInner()) keyboardHiddenOnInner = true else togglePrimaryKeyboard() },
-                    onClose = { pcKeyboardOpen = false; if (desktopInner()) keyboardHiddenOnInner = true },
                     // cn68：中间触摸板 → 相对移动鼠标（1.8 倍增益接近笔记本手感）
                     onPointerDelta = { dx, dy -> if (CompositorHost.isStarted) moveCapturedMouse(dx * TRACKPAD_GAIN, dy * TRACKPAD_GAIN) },
                     onPointerClick = { sendTrackpadClick() },
@@ -1566,7 +1550,6 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             fieldKeyboardImeShown = false
             fieldKeyboardOnPrimary = false
         }
-        updateDesktopKeyboardButton()
     }
 
     private fun dismissFieldKeyboard() {
@@ -3118,7 +3101,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     /** cn68：重放被扣留的事件。必须走 super，绕开本方法自己的拦截，否则无限递归 */
     private fun dispatchToChildren(event: MotionEvent): Boolean = super.dispatchTouchEvent(event)
 
-    /** cn71：只在桌面模式、单指触摸、没有遮挡层、且键盘没开着时才接管左右边缘手势 */
+    /** cn71：只在桌面模式、单指触摸、没有遮挡层、且起手不在键盘面板上时接管左右边缘手势 */
     private fun sideEdgeSwipeArmed(event: MotionEvent): Boolean =
         event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN) &&
             PenStream.penIndex(event) < 0 &&
@@ -3130,10 +3113,18 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             // 只卡**起手**（ACTION_DOWN）：手势已经开始后不再按 y 过滤，
             // 否则手指划出带外就断流，扣留的 DOWN 会在 700ms 后被重放成一次幽灵触摸。
             (event.actionMasked != MotionEvent.ACTION_DOWN ||
-                (event.y >= sessionRoot.height * 0.15f && event.y <= sessionRoot.height * 0.85f)) &&
-            // 键盘已经开着时不拦：否则按最左/最右一列字母会被扣留到抬手才重放
-            // cn76：内屏键盘常驻（视觉态为真）也必须放行，否则边缘一列按键全按不动
-            !pcKeyboardShown()
+                (event.y >= sessionRoot.height * 0.15f && event.y <= sessionRoot.height * 0.85f &&
+                    // 键盘显示时只从面板上方起手；面板上的按键/触摸板继续走正常触摸分发。
+                    (!pcKeyboardShown() || event.y < pcKeyboardTop())))
+
+    /** 键盘面板顶边在窗口坐标里的 Y。与 PcKeyboard 的布局公式一致：行高被钳在 22~64dp 时面板会比 size% 更高。 */
+    private fun pcKeyboardTop(): Float {
+        val d = resources.displayMetrics.density
+        val rows = com.droiddeck.launcher.input.PC_KEY_ROWS_FULL.size
+        val rowHeight = ((sessionRoot.height * (com.droiddeck.launcher.ui.PcKeyboardPrefs.size / 100f) -
+            (24 + 3 * rows + 10) * d) / rows).coerceIn(22 * d, 64 * d)
+        return sessionRoot.height - (rowHeight * rows + (3 * rows + 34) * d)
+    }
 
     /** Whether the session's own window has a second display to present on. */
     private fun bottomDisplayAvailable(): Boolean {
@@ -4979,24 +4970,6 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                 resources.configuration.hardKeyboardHidden != android.content.res.Configuration.HARDKEYBOARDHIDDEN_NO) host.show()
             else if (!focused && host.shown) host.hide()
         }
-        updateDesktopKeyboardButton()
-    }
-
-    private fun updateDesktopKeyboardButton() {
-        val button = desktopKeyboardButton ?: return
-        // cn41: 去掉 AgentGuest.desktopTextField 这个条件。
-        // 它依赖 Wayland 输入法协议（zwp_input_method_v1），而 DroidDeck 的合成器
-        // 不会向客户端投递该协议事件，ime.json 永远不生成，desktopTextField 恒为 false，
-        // 于是这个按钮永远不显示 —— 用户根本没有入口手动弹键盘。
-        // 改为：桌面模式下只要没开 PC 键盘就常驻显示，点一下直接 show()。
-        // cn50：按钮常驻。原来「安卓键盘已显示」时会把按钮藏起来，但连着蓝牙键盘时
-        // 系统状态容易误判（shown=true 而实际没弹），结果是按钮凭空消失、用户找不到入口。
-        // 现在桌面模式下只要没开 App 自带的 PC 键盘面板就一直显示。
-        val show = desktopTextInput() && !pcKeyboardOpen
-        val visibility = if (show) View.VISIBLE else View.GONE
-        if (button.visibility == visibility) return
-        if (show) button.applyColors()
-        button.visibility = visibility
     }
 
     private fun keyboardCoversPad() =
@@ -5355,7 +5328,6 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         resumed = true
         updateKeyboardRoute()
         retryFieldKeyboard(hasWindowFocus())
-        updateDesktopKeyboardButton()
         com.droiddeck.launcher.input.HomeButtonShortcuts.attach(this,
             enabled = {
                 resumed && window.decorView.hasWindowFocus() && !ended && !pcKeyboardOpen &&

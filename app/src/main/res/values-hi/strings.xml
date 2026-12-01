@@ -1415,7 +1415,6 @@
     <string name="proton_install_now">अभी इंस्टॉल करें</string>
     <string name="proton_cancel_queued">पेंडिंग रद्द करें</string>
     <string name="pckb_android">Android कीबोर्ड</string>
-    <string name="pckb_hide">छिपाएं  ✕</string>
     <string name="pckb_size">स्क्रीन पर आकार</string>
     <string name="pckb_size_hint">कीबोर्ड स्क्रीन का कितना हिस्सा घेरता है, हेडर समेत।</string>
     <string name="pckb_opacity">अपारदर्शिता</string>
