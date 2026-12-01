@@ -197,8 +197,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         uiHandler.post { applyUnfoldedControls() }
     }
 
-    /** cn76：只有内屏桌面才常驻让出键盘带。**不看键盘是否显示** —— 收起时也留着，桌面尺寸才不跳。外屏返回 false → 桌面不缩。 */
-    private fun reserveKeyboardBand(): Boolean = desktopInner()
+    /** cn76/cn78：内屏且键盘显示时才让出 42%；键盘收起 → 桌面吃满。外屏恒 false → 桌面不缩。 */
+    private fun reserveKeyboardBand(): Boolean = pcKeyboardShown() && desktopInner()
 
     /** cn76：首帧 sessionRoot.height 可能是 0，退回物理面板高度，避免留白算成 0。 */
     private fun fullSessionHeight(): Int =
@@ -1131,7 +1131,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             androidx.compose.runtime.LaunchedEffect(AgentGuest.desktopTextField) { onDesktopTextField(AgentGuest.desktopTextField) }
             androidx.compose.runtime.LaunchedEffect(AgentGuest.gameTextField, AgentGuest.gameProgram) { onGameTextField(AgentGuest.gameTextField) }
             androidx.compose.runtime.LaunchedEffect(wowChat.request) { placeWowChat() }
-            androidx.compose.runtime.LaunchedEffect(pipUi, pcKeyboardOpen) {
+            androidx.compose.runtime.LaunchedEffect(pipUi, pcKeyboardOpen, keyboardHiddenOnInner) {
                 updateDesktopKeyboardButton()
                 // cn71：键盘开/关时重算 sessionRoot 的底部内边距，让 Linux 桌面跟着缩/还原
                 applyNotchInset()
