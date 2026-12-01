@@ -180,10 +180,7 @@ internal fun Modifier.focusGlide(
 }
 
 @Composable
-internal fun FocusGlideHost(
-    modifier: Modifier = Modifier,
-    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
-) {
+internal fun FocusGlideHost(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val view = LocalView.current
     val glide = remember(view) { FocusGlide(view) }
     Box(modifier.focusGlideOverlay(glide)) {

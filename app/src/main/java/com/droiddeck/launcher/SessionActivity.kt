@@ -1458,8 +1458,6 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                             sendGuestKey(29, false, 32)
                         }
                     },
-                    // cn68 修正：贴底放，别盖满整屏（原来 fillMaxSize 会整个盖住）
-                    modifier = androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
                 )
                 if (!drawerDocked) SessionMenu(
                     docked = false,

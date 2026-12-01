@@ -76,7 +76,6 @@ fun PcKeyboard(
     onPointerDelta: (Float, Float) -> Unit = { _, _ -> },
     onPointerClick: () -> Unit = {},
     onImeToggle: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val pal = LocalPalette.current
     val colors = MaterialTheme.colorScheme
@@ -117,13 +116,7 @@ fun PcKeyboard(
     val prefsContext = LocalContext.current
     remember { PcKeyboardPrefs.load(prefsContext) }
 
-    BoxWithConstraints(
-        // cn68 修正：原来这里是 fillMaxSize()，键盘一弹出来就盖住整块屏幕（主人 2026-12-01 反馈
-        // 「整个屏幕都被键盘挡住」）。设计要的是「屏幕下半部分一条，上面还能看到桌面」，
-        // 所以高度只占 42%、贴底边；位置由调用点传进来的 modifier.align(BottomCenter) 决定。
-        modifier.fillMaxWidth().fillMaxHeight(0.42f),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         val maxRows = maxOf(PC_KEY_ROWS_LEFT.size, PC_KEY_ROWS_RIGHT.size)
         val rowHeight = ((maxHeight * (PcKeyboardPrefs.size / 100f) - 24.dp - 3.dp * maxRows - 10.dp) / maxRows)
             .coerceIn(22.dp, 64.dp)
