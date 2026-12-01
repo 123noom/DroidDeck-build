@@ -187,13 +187,22 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         // 键盘本身占屏高 42%（见 PcKeyboard.kt 的 fillMaxHeight(0.42f)），
         // 这里给 sessionRoot 加同样高的底部内边距，SurfaceView/kwin 的可用高度会跟着变小、
         // 窗口自动重排，上半截始终可见。收键盘时 pcKeyboardOpen 变 false，本函数再被调一次还原。
-        val keyboardInset = if (pcKeyboardOpen) (sessionRoot.height * 0.42f).toInt() else 0
+        // cn76：内屏键盘常驻，桌面永远让出 42%，不再随键盘开合在 100%↔58% 之间跳。
+        // 外屏 desktopInner() 为 false → 不占 42%，桌面一点不缩，键盘是浮层。
+        val keyboardInset = if (reserveKeyboardBand()) (fullSessionHeight() * 0.42f).toInt() else 0
         val bottom = (cutout?.safeInsetBottom ?: 0) + keyboardInset
         if (sessionRoot.paddingLeft == left && sessionRoot.paddingTop == top &&
             sessionRoot.paddingRight == right && sessionRoot.paddingBottom == bottom) return
         sessionRoot.setPadding(left, top, right, bottom)
         uiHandler.post { applyUnfoldedControls() }
     }
+
+    /** cn76：只有内屏桌面才常驻让出键盘带。**不看键盘是否显示** —— 收起时也留着，桌面尺寸才不跳。外屏返回 false → 桌面不缩。 */
+    private fun reserveKeyboardBand(): Boolean = desktopInner()
+
+    /** cn76：首帧 sessionRoot.height 可能是 0，退回物理面板高度，避免留白算成 0。 */
+    private fun fullSessionHeight(): Int =
+        sessionRoot.height.takeIf { it > 0 } ?: panelBounds().height()
 
     private fun rootContentWidth() = sessionRoot.width - sessionRoot.paddingLeft - sessionRoot.paddingRight
 
@@ -536,6 +545,13 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private var lastMouseY = Float.NaN
     private var padType by mutableStateOf(SessionPrefs.CONTROLLER_DECK)
     private var pcKeyboardOpen by mutableStateOf(false)
+    // cn76：内屏键盘常驻只影响「视觉态」（画不画键盘 / 桌面让不让出 42%），
+    // 不改 pcKeyboardOpen —— 后者是「UI 占有输入」的模态标志（鼠标/手柄/指针捕获），
+    // 常驻 true 会导致桌面里鼠标不动、指针消失、手柄失效。
+    // 主人 2026-12-01 定：内屏键盘常驻，但「隐藏」按钮有效 → 置 true 只隐藏键盘、桌面尺寸不动，划边缘可再叫出来。
+    private var keyboardHiddenOnInner by mutableStateOf(false)
+    private fun pcKeyboardResident(): Boolean = desktopInner() && !keyboardHiddenOnInner
+    private fun pcKeyboardShown(): Boolean = pcKeyboardOpen || pcKeyboardResident()
     private var fieldKeyboardOnPrimary = false
     private var pendingFieldKeyboard = false
     private var fieldKeyboardImeShown = false
@@ -851,6 +867,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         root.addView(surfaceView)
         root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
             if (r - l != or - ol || b - t != ob - ot) uiHandler.post { applyUnfoldedControls() }
+            // cn76：首帧尺寸出来前 height 为 0 算不出 42% 留白，尺寸定下来后补算一次
+            //（函数内有 padding 相等即 return 的保护，不会死循环）。
+            applyNotchInset()
         }
 
         val bridge = PadBridge(File(LinuxRuntime.sessionRoot(this), "dev/input"))
@@ -1342,10 +1361,11 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                 LaunchedEffect(pcKeyboardOpen, achievementsOpen) {
                     if (pcKeyboardOpen || achievementsOpen) padMouse.reset()
                 }
-                if (pcKeyboardOpen) com.droiddeck.launcher.ui.PcKeyboard(
+                if (pcKeyboardShown()) com.droiddeck.launcher.ui.PcKeyboard(
                     sendKey = { code, down -> if (CompositorHost.isStarted) sendGuestKey(code, down, 32) },
-                    onAndroidKeyboard = { pcKeyboardOpen = false; togglePrimaryKeyboard() },
-                    onClose = { pcKeyboardOpen = false },
+                    // cn76：内屏常驻时这两个按钮＝暂时隐藏（桌面尺寸不动，下方留空），划边缘可再叫出来
+                    onAndroidKeyboard = { pcKeyboardOpen = false; if (desktopInner()) keyboardHiddenOnInner = true else togglePrimaryKeyboard() },
+                    onClose = { pcKeyboardOpen = false; if (desktopInner()) keyboardHiddenOnInner = true },
                     // cn68：中间触摸板 → 相对移动鼠标（1.8 倍增益接近笔记本手感）
                     onPointerDelta = { dx, dy -> if (CompositorHost.isStarted) moveCapturedMouse(dx * TRACKPAD_GAIN, dy * TRACKPAD_GAIN) },
                     onPointerClick = { sendTrackpadClick() },
@@ -1484,6 +1504,11 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     }
 
     private fun togglePcKeyboard() {
+        // cn76：内屏键盘常驻；「收起」= 暂时隐藏（桌面尺寸不动，下方留空），边缘手势可再叫出来。
+        if (desktopInner()) {
+            keyboardHiddenOnInner = !keyboardHiddenOnInner
+            return
+        }
         hidePrimaryKeyboard()
         onScreenControls?.releaseAll()
         bottomInputControls?.releaseAll()
@@ -2166,6 +2191,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                 (width and 1.inv()) to (height and 1.inv())
             else -> null
         }
+        // cn76：内屏桌面按可见区域 1:1 输出，杜绝 SCALE_FIT 压缩（实测现状已是 2184 宽）。
+        if (desktopInner()) return (width and 1.inv()) to (height and 1.inv())
         return if (SessionState.followScreen)
             com.droiddeck.launcher.session.SessionDisplay.followSize(width, height, controlsBelowWanted(), SessionState.followScale)
         else if (glassesScreen == null) outputSize() else null
@@ -2255,6 +2282,11 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         intent.getStringExtra(SessionService.EXTRA_MODE) ?: SessionService.MODE_STEAM, intent.getStringExtra(SessionService.EXTRA_PROGRAM))
 
     private fun portraitOutput(): Boolean = SessionPrefs.portrait(this) && !controlsBelowWanted()
+
+    /** cn76：内屏＝展开态（宽 ≥ 600dp）。外屏只有约 411dp。 */
+    private fun desktopInner(): Boolean =
+        SessionState.mode == SessionService.MODE_DESKTOP &&
+            resources.configuration.smallestScreenWidthDp >= com.droiddeck.launcher.session.SessionDisplay.UNFOLDED_MIN_DP
 
     private fun outputSize(): Pair<Int, Int> =
         com.droiddeck.launcher.session.SessionDisplay.resolveChoice(com.droiddeck.launcher.session.SessionDisplay.panelSize(this),
@@ -3042,7 +3074,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             (event.actionMasked != MotionEvent.ACTION_DOWN ||
                 (event.y >= sessionRoot.height * 0.15f && event.y <= sessionRoot.height * 0.85f)) &&
             // 键盘已经开着时不拦：否则按最左/最右一列字母会被扣留到抬手才重放
-            !pcKeyboardOpen
+            // cn76：内屏键盘常驻（视觉态为真）也必须放行，否则边缘一列按键全按不动
+            !pcKeyboardShown()
 
     /** Whether the session's own window has a second display to present on. */
     private fun bottomDisplayAvailable(): Boolean {

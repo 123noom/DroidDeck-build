@@ -187,7 +187,8 @@ class BottomDesktopPanel(
         val w = area.width
         val h = area.height
         if (w <= 0 || h <= 0) return
-        if (w != fullWidth || h > fullHeight || !keyboardHost.shown) {
+        // cn76：键盘收起那一帧窗口可能还没恢复，原条件会把「被压小的高度」记成基准，永久 58%。
+        if (w != fullWidth || (!keyboardHost.shown && h > fullHeight)) {
             fullWidth = w
             fullHeight = h
             val (desktopW, desktopH) = BottomDesktop.outputSizeFor(w, h, fullResolution)

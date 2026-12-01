@@ -16,7 +16,11 @@ internal object PcKeyboardPrefs {
         private set
 
     fun load(context: Context) {
-        size = SessionPrefs.pcKeyboardSize(context)
+        // cn76：内屏键盘常驻且只占 42%（桌面让出的高度），不跟随用户历史设置，
+        // 否则默认 47% 会压到桌面上 5~7%。外屏仍用用户设置。
+        size = if (context.resources.configuration.smallestScreenWidthDp >=
+            com.droiddeck.launcher.session.SessionDisplay.UNFOLDED_MIN_DP)
+            42 else SessionPrefs.pcKeyboardSize(context)
         opacity = SessionPrefs.pcKeyboardOpacity(context)
         hiddenKeys = SessionPrefs.pcKeyboardHiddenKeys(context).filter { it in PC_KEY_HIDDEN_GROUPS }.toSet()
     }
