@@ -6,53 +6,60 @@ import android.view.MotionEvent
 import kotlin.math.abs
 
 /**
- * 底边「左右滑一下、然后停住约 2 秒」呼出/收起屏幕键盘的手势状态机。
+ * 屏幕**左/右边缘往屏幕内侧划、然后停住约 2 秒**，呼出/收起 PC 键盘的手势状态机。
  *
- * 只做识别，不碰视图：每个 [MotionEvent] 交给 [onTouch]，返回值告诉调用方这个事件
- * 是被接管了（[Result.HANDLED]，不要再往下分发给 Linux）还是跟本手势无关
- * （[Result.NONE]，照常处理）。
+ * 为什么是侧边（2026-12-01 主人纠正）：
+ * 「呼出方式在确定方案的时候就已经说过，是左右两边出来，像 apk 自带的侧边工具箱一样呼出方式」。
+ * 之前那版 `BottomEdgeKeyboardSwipe` 做的是「底边左右滑」，是废弃方案，已删除。
  *
- * 判定流程（主人 2026-12-01 定的方案 C）：
- * 1. 按下点落在屏幕最底边 [stripPx] 高的条带内、且只有一根手指 → 开始扣留事件；
- *    条带外、多指的按下直接返回 [Result.NONE]，一个事件都不扣，Linux 不会卡顿。
- * 2. 扣留期间出现第二根手指、纵向漂移超过 [verticalTolerancePx]、或从按下算起超过
- *    [maxHoldMs] 仍未滑够 → 判定不是本手势，把扣留的事件按原顺序通过 [replay] 原样交还。
- * 3. 横向位移超过 [slidePx] 视为「确实左右滑了」，此后手指停住 [holdMs] 不动 → 触发 [onTriggered]。
- * 4. 滑够之前、或停住不到 [holdMs] 就抬手 → 判定不是本手势，整段事件原样重放。
+ * 为什么不直接改那版：那版整个类名、KDoc、参数名（`verticalTolerancePx`/`edgeBottom`）
+ * 全部绑定「底边」语义，改参数会得到一个「既像底边又像侧边」的缝合体，后来人必然误读。
+ * 状态机有效逻辑只有 130 行，重新写一份更干净。
+ *
+ * 判定流程：
+ * 1. 按下点落在屏幕**左边缘**或**右边缘** [stripPx] 宽的条带内、且只有一根手指 → 开始扣留事件。
+ *    条带外、多指的按下直接返回 [Result.NONE]，一个事件都不扣，Linux 侧不会卡顿。
+ * 2. 扣留期间出现第二根手指、**垂直于滑动方向**的漂移超过 [crossTolerancePx]、
+ *    或从按下算起超过 [maxHoldMs] 仍未滑够 → 判定不是本手势，扣留的事件按原顺序原样交还。
+ * 3. 往屏幕**内侧**的位移超过 [slidePx] 视为「确实往内划了」，此后手指停住 [holdMs] 不动 → 触发。
+ *    方向是带符号的：左边缘要求 x 变大，右边缘要求 x 变小，反向划（划出屏幕）不算。
+ * 4. 滑够之前、或停住不到 [holdMs] 就抬手 → 整段事件原样重放。
  * 5. 触发之后到抬手之间的事件全部吞掉，避免同一次触摸二次触发。
  *
- * 典型接线（在 SessionActivity.dispatchTouchEvent 里）：
+ * 典型接线（SessionActivity.dispatchTouchEvent 里）：
  * ```
- * if (swipe.onTouch(ev, height.toFloat()) == HANDLED) return true
- * // ...原有逻辑
+ * if (swipe.onTouch(ev, sessionRoot.width.toFloat()) == HANDLED) return true
  * ```
- * [replay] 应直接交给下游（例如 `super.dispatchTouchEvent(it)`），不要绕回 [onTouch]；
+ * [replay] 应直接交给下游（`super.dispatchTouchEvent(it)`），不要绕回 [onTouch]；
  * 万一接了回来，内部的 `replaying` 标志也会让重放期间全部返回 [Result.NONE]，不会套娃。
+ *
+ * **必须配合手势排除区**：安卓手势导航机型的「从左/右边缘内划」就是系统返回手势，
+ * 不给 `systemGestureExclusionRects` 加左右两条，事件根本到不了 App。
+ * 见 SessionActivity 里 sessionRoot 的排除区设置。
  *
  * 事件所有权：内部缓冲一律是 [MotionEvent.obtain] 出来的副本，重放/丢弃/取消时都会
  * [MotionEvent.recycle]。交给 [replay] 的副本在回调返回后立刻被回收，实现方不得保存引用。
  *
- * @param stripPx 底边条带高度（像素）。仅当按下点满足 `y >= edgeBottom - stripPx` 时才可能
- *   进入手势；调用方应按 dp 换算成像素后传入。太小容易误伤人手指的自然下垂，太大会吃掉窗口底边
- *   的点击。
- * @param slidePx 判定「确实左右滑了」所需的最小横向位移（像素）。默认 120。
- * @param holdMs 滑完之后要停住多久（毫秒）才触发，默认 2000（主人的「约 2 秒」）。
+ * @param stripPx 左/右边缘条带宽度（像素）。仅当按下点满足 `x <= stripPx`（左）
+ *   或 `x >= viewWidth - stripPx`（右）时才可能进入手势。调用方按 dp 换算成像素传入。
+ *   建议 20~28dp：太宽会吃掉窗口边缘起手的拖动，太窄手指按不中。
+ * @param slidePx 判定「确实往内划了」所需的最小位移（像素）。建议 24~32dp。
+ * @param holdMs 滑完之后要停住多久（毫秒）才触发，默认 2000（主人 2026-12-01 选「停 2 秒，最不容易误触」）。
  * @param maxHoldMs 从按下算起事件最多被扣留多久（毫秒），默认 `holdMs + 1200`。
  *   必须明显大于 `holdMs`，否则还没等到停住就把缓冲重放了；它同时也是 Linux 收不到事件的上限。
- * @param holdSlopPx 手指「停住」的抖动容差（像素）。位移小于它视为没动，不重置停留计时，
- *   否则真手指的细微抖动会让 2 秒永远等不到。
- * @param verticalTolerancePx 允许的纵向漂移（像素），超过即判定为「向下/纵向拖」并放弃手势，
- *   默认与 [slidePx] 相同。
+ * @param holdSlopPx 手指「停住」的抖动容差（像素）。位移小于它视为没动，不重置停留计时。
+ * @param crossTolerancePx 允许的**垂直于滑动方向**的漂移（像素）。侧边手势里这个方向是纵向，
+ *   手指在同一位置停 2 秒必然有纵向抖动，所以不能像底边版本那样取 `= slidePx`（太小会永远判失败）。
  * @param replay 判定不是本手势时，按原顺序把扣留的事件交还下游；回调返回后事件即被回收。
  * @param onTriggered 手势成立时回调（在主线程 Handler 上）。调用方在这里 toggle 键盘。
  */
-class BottomEdgeKeyboardSwipe(
-    private val stripPx: Float = 96f,
+class SideEdgeKeyboardSwipe(
+    private val stripPx: Float = 72f,
     private val slidePx: Float = 120f,
     private val holdMs: Long = 2_000L,
     private val maxHoldMs: Long = holdMs + 1_200L,
     private val holdSlopPx: Float = 12f,
-    private val verticalTolerancePx: Float = slidePx,
+    private val crossTolerancePx: Float = 96f,
     private val replay: (MotionEvent) -> Unit,
     private val onTriggered: () -> Unit,
 ) {
@@ -67,9 +74,13 @@ class BottomEdgeKeyboardSwipe(
 
     private enum class State { IDLE, PENDING, SLID, TRIGGERED }
 
+    /** 这次按下是从哪条边开始的。方向判定必须带符号，否则「往屏幕外划」也会算数。 */
+    private enum class Edge { NONE, LEFT, RIGHT }
+
     private val handler = Handler(Looper.getMainLooper())
     private val held = ArrayList<MotionEvent>()
     private var state = State.IDLE
+    private var edge = Edge.NONE
     private var replaying = false
     private var pointerId = -1
     private var downX = 0f
@@ -87,23 +98,29 @@ class BottomEdgeKeyboardSwipe(
         if (state == State.PENDING || state == State.SLID) fail()
     }
 
-    /** 丢弃尚未判定的缓冲（重放/触发都会顺带清空），会话切走或暂停时也可直接调用。 */
+    /**
+     * 丢弃尚未判定的缓冲（重放/触发都会顺带清空）。
+     *
+     * **务必在会话切后台/停止时调用**（SessionActivity.departureCleanup 里），
+     * 否则手里正扣着事件时缓冲会一直留着，下次进来重放出一个「幽灵手势」。
+     */
     fun cancel() {
         handler.removeCallbacks(hold)
         handler.removeCallbacks(cap)
         drop()
         state = State.IDLE
+        edge = Edge.NONE
     }
 
     /**
      * 喂一个触摸事件。
      *
      * @param event 会话视图收到的原始事件，本方法只读它，内部需要扣留时自己 [MotionEvent.obtain]。
-     * @param edgeBottom 触摸区域底边的 y 坐标（通常就是视图高度），用来算底边条带的位置。
+     * @param viewWidth 触摸区域宽度（通常就是视图宽度），用来算左右边缘条带的位置。
      * @return [Result.HANDLED] 表示这个事件已被接管，调用方不应再分发；
      *   [Result.NONE] 表示与本手势无关，调用方照常分发。
      */
-    fun onTouch(event: MotionEvent, edgeBottom: Float): Result {
+    fun onTouch(event: MotionEvent, viewWidth: Float): Result {
         if (replaying) return Result.NONE
 
         if (state == State.TRIGGERED) {
@@ -118,7 +135,11 @@ class BottomEdgeKeyboardSwipe(
             MotionEvent.ACTION_DOWN -> {
                 if (state != State.IDLE) fail() else cancel()
                 if (event.pointerCount != 1) return Result.NONE
-                if (event.y < edgeBottom - stripPx) return Result.NONE
+                // 落在哪条边？两条都不在就与本手势无关
+                val atLeft = event.x <= stripPx
+                val atRight = event.x >= viewWidth - stripPx
+                if (!atLeft && !atRight) return Result.NONE
+                edge = if (atLeft) Edge.LEFT else Edge.RIGHT
                 pointerId = event.getPointerId(0)
                 downX = event.x
                 downY = event.y
@@ -140,14 +161,16 @@ class BottomEdgeKeyboardSwipe(
                 keep(event)
                 val x = event.x
                 val y = event.y
+                // 带符号的「往内」位移：左边缘 x 变大算往内，右边缘 x 变小算往内
+                val inward = if (edge == Edge.LEFT) x - downX else downX - x
                 when (state) {
                     State.PENDING -> {
-                        // 纵向拖：放弃手势，整段原样还回去
-                        if (abs(y - downY) > verticalTolerancePx) {
+                        // 纵向漂太远：判定为「顺着边滚列表」之类，放弃手势，整段原样还回去
+                        if (abs(y - downY) > crossTolerancePx) {
                             fail()
                             return Result.HANDLED
                         }
-                        if (abs(x - downX) > slidePx) {
+                        if (inward > slidePx) {
                             state = State.SLID
                             lastX = x
                             lastY = y
@@ -155,7 +178,7 @@ class BottomEdgeKeyboardSwipe(
                         }
                     }
                     State.SLID -> {
-                        if (abs(y - downY) > verticalTolerancePx) {
+                        if (abs(y - downY) > crossTolerancePx) {
                             fail()
                             return Result.HANDLED
                         }
@@ -213,6 +236,7 @@ class BottomEdgeKeyboardSwipe(
         handler.removeCallbacks(hold)
         handler.removeCallbacks(cap)
         state = State.IDLE
+        edge = Edge.NONE
         val events = held.toList()
         held.clear()
         if (events.isEmpty()) return

@@ -22,12 +22,33 @@ class KeyboardHost(
     private val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
     private val map: KeyCharacterMap = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
     var shown = false
-        private set
+        private set(value) {
+            field = value
+            shownSnapshot = value
+        }
     var imeShowing = false
-        private set
+        private set(value) {
+            field = value
+            imeShowingSnapshot = value
+        }
     var onImeChanged: ((Boolean) -> Unit)? = null
     val hideMeansDismissal: Boolean
         get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || (shown && imeShowing)
+
+    companion object {
+        /**
+         * cn71: 给 8911 /state 读的「全局镜像」。
+         * shown / imeShowing 原来只是这个 View 实例的字段，App 进程里别的地方拿不到，
+         * 远程就答不出「键盘到底弹没弹」。这两个值随实例 setter 同步更新。
+         */
+        @Volatile
+        var shownSnapshot = false
+            internal set
+
+        @Volatile
+        var imeShowingSnapshot = false
+            internal set
+    }
 
     init {
         isFocusable = false

@@ -204,7 +204,7 @@ class SessionInputPointerTest {
 
     @Test fun losingPointerCaptureToAnotherInputSurfaceReleasesKeyboardKeys() {
         ReflectionHelpers.getField<androidx.compose.runtime.MutableState<Boolean>>(activity, "resumed\$delegate").value = true
-        for (state in listOf("drawerOpenState", "wowChatOnTop")) {
+        for (state in listOf("pcKeyboardOpen", "wowChatOnTop")) {
             val open: androidx.compose.runtime.MutableState<Boolean> = ReflectionHelpers.getField(activity, state + "\$delegate")
             open.value = true
             ReflectionHelpers.getField<HeldInput>(activity, "heldKeys").set(16, 17, true)
@@ -213,13 +213,6 @@ class SessionInputPointerTest {
             assertEquals(state, 17 to 0, CompositorShadow.keys.last())
             open.value = false
         }
-    }
-
-    @Test fun openingTheSessionMenuReleasesHeldKeyboardKeys() {
-        ReflectionHelpers.getField<HeldInput>(activity, "heldKeys").set(16, 17, true)
-        CompositorShadow.keys.clear()
-        ReflectionHelpers.callInstanceMethod<Unit>(activity, "setDrawerOpen", ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true))
-        assertEquals(17 to 0, CompositorShadow.keys.last())
     }
 
     @Test fun horizontalWheelUsesTheSameDirectionInBothMouseBackends() {

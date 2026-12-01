@@ -90,6 +90,12 @@ internal object SettingsIndex {
         s(SettingsSection.PERFORMANCE, R.string.perf_cursor_composite, "mouse", "cursor"),
         s(SettingsSection.PERFORMANCE, R.string.perf_hostname, "name"),
 
+        // cn71：侧边工具箱删掉后，HUD / 屏幕特效 / 纹理过滤 / 副屏底条 搬到性能页
+        s(SettingsSection.PERFORMANCE, R.string.drawer_hud, "hud", "fps", "counter", "overlay", "performance"),
+        s(SettingsSection.PERFORMANCE, R.string.bottom_hud_group, "bottom strip", "second screen", "hud", "telemetry"),
+        s(SettingsSection.PERFORMANCE, R.string.drawer_effects, "effects", "look", "crt", "toon", "ntsc", "cas", "sharpen", "hdr"),
+        s(SettingsSection.PERFORMANCE, R.string.drawer_texture, "texture", "anisotropy", "sharpness", "lod"),
+
         s(SettingsSection.CONTROLLER, R.string.setup_tab_controller, "gamepad", "buttons", "mapping", "profile", "remap"),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_storage, tab = "storage", words = listOf("sd card", "space", "uninstall", "disk")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_sync, tab = "sync", words = listOf("syncthing", "saves")),

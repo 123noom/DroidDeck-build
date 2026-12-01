@@ -111,6 +111,8 @@ internal fun DesktopSetup(
             Row2("CPU 核心", cpuModeText(cpuMode), { showCpu = true })
             Row2("内存上限", if (memMb <= 0) "不限制" else "$memMb MB", { showMem = true })
             Row2("设备内存", memoryReadout(), null)
+            // cn71: HUD / 屏幕特效 / 纹理过滤 / 副屏底条 原来在侧边工具箱，现在在完整性能页里
+            Row2("HUD · 屏幕特效 · 纹理过滤", "打开性能页", { a.onPerformance() })
         }
 
         GroupLabel("输入")
@@ -280,7 +282,7 @@ private fun cpuModeText(mode: String): String = when (mode) {
     else -> "全部 ${CpuCores.all.size} 核"
 }
 
-private fun memoryReadout(): String = try {
+internal fun memoryReadout(): String = try {
     val lines = File("/proc/meminfo").readLines()
     fun kb(key: String): Long = lines.firstOrNull { it.startsWith(key) }
         ?.split(Regex("\\s+"))?.getOrNull(1)?.toLongOrNull() ?: 0L
@@ -291,7 +293,7 @@ private fun memoryReadout(): String = try {
     "—"
 }
 
-private fun diskUsage(): String = try {
+internal fun diskUsage(): String = try {
     val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
     val used = (stat.blockCountLong - stat.availableBlocksLong) * stat.blockSizeLong
     String.format(java.util.Locale.US, "%.1f GB", used / 1073741824.0)
@@ -299,9 +301,26 @@ private fun diskUsage(): String = try {
     "—"
 }
 
+/** cn71: 8911 /state 用 —— 剩余可用空间（纯数字，单位 GB，没有空格好解析）。 */
+internal fun diskFreeGb(): String = try {
+    val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+    String.format(java.util.Locale.US, "%.1f", stat.availableBlocksLong * stat.blockSizeLong / 1073741824.0)
+} catch (e: Exception) {
+    "—"
+}
+
+/** cn71: 8911 /state 用 —— 当前可用内存（纯数字，单位 MB）。 */
+internal fun memAvailableMb(): String = try {
+    val line = File("/proc/meminfo").readLines().firstOrNull { it.startsWith("MemAvailable") }
+    val kb = line?.split(Regex("\\s+"))?.getOrNull(1)?.toLongOrNull() ?: 0L
+    if (kb <= 0) "—" else (kb / 1024).toString()
+} catch (e: Exception) {
+    "—"
+}
+
 private fun inputMethodState(): String = "进桌面后可用"
 
-private fun diagnosticAddress(): String {
+internal fun diagnosticAddress(): String {
     return try {
         val ifaces = java.net.NetworkInterface.getNetworkInterfaces().toList()
         for (iface in ifaces) {

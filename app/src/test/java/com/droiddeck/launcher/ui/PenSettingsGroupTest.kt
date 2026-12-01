@@ -7,9 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import com.droiddeck.launcher.R
-import com.droiddeck.launcher.gpu.FrameGen
-import com.droiddeck.launcher.gpu.Lossless
-import com.droiddeck.launcher.input.SecondScreenMode
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SessionService
 import org.junit.Assert.assertEquals
@@ -29,18 +26,13 @@ class PenSettingsGroupTest {
     @get:Rule val compose = createRobolectricComposeRule()
     private val context get() = RuntimeEnvironment.getApplication()
 
-    @Test fun theDrawerHasNoPenGroupUntilAPenIsKnown() {
-        compose.setContent { DroidDeckTheme { SessionDrawer(true, SessionDrawerPage.CONTROLLER, false, {}, actions(pen = null)) } }
-        compose.onNodeWithTag("setting-touch").assertExists()
-        compose.onNodeWithTag("setting-pen").assertDoesNotExist()
-        compose.onNodeWithTag("setting-pen-button").assertDoesNotExist()
-    }
-
-    @Test fun theDrawerSavesPenPicks() {
+    @Test fun theGroupSavesPenPicks() {
         val picks = mutableListOf<Pair<String, String>>()
         compose.setContent {
             DroidDeckTheme {
-                SessionDrawer(true, SessionDrawerPage.CONTROLLER, false, {}, actions(SessionPrefs.Pen()) { k, v -> picks += k to v })
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    PenSettingsGroup(rememberMenuHost(), SessionPrefs.Pen()) { k, v -> picks += k to v }
+                }
             }
         }
         compose.onNodeWithTag("setting-pen-button").performScrollTo().performClick()
@@ -85,15 +77,4 @@ class PenSettingsGroupTest {
         compose.onNodeWithText(context.getString(R.string.gesture_middle_click)).performScrollTo().performClick()
         compose.runOnIdle { assertEquals(listOf("penButton" to SessionPrefs.PEN_BUTTON_MIDDLE), picks) }
     }
-
-    private fun actions(pen: SessionPrefs.Pen?, onPen: (String, String) -> Unit = { _, _ -> }) =
-        DrawerActions(steam = false, desktop = true, isHomeApp = false, androidApps = emptyList(), hudOn = false,
-            frameGen = FrameGen.Mode.OFF, lossless = Lossless.State.NONE, oscMode = "never",
-            suspendPolicy = "auto", backActionsInverted = false,
-            touchMode = "auto", touchAuto = "touchpad", pen = pen, onPen = onPen, fexPreset = "default",
-            secondScreenMode = SecondScreenMode.NONE, secondScreenDisplays = emptyList(), selectedSecondScreenDisplay = 1,
-            onHud = {}, onFrameGenPick = {}, onImportLossless = {}, onKeyboard = {}, onHardwareKeyboard = {},
-            onSteamMenu = null, onQam = null, onOsc = {}, onSuspendPolicy = {}, onBackActionsInverted = {},
-            onTouch = {}, onFexPreset = {}, onSecondScreenMode = {}, onSecondScreenDisplay = {},
-            onLaunchAndroidApp = { _, _ -> }, onBackground = {}, onShareLogs = {}, onStop = {}, onClose = {})
 }

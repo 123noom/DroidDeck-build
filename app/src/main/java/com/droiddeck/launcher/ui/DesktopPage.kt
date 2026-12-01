@@ -36,10 +36,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ExitToApp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Wifi
@@ -136,7 +138,8 @@ internal fun DesktopPage(s: FrontEndState, a: FrontEndActions, modifier: Modifie
                     // [cn47 定制] 恢复「应用」卡片行，但只显示已装应用（不显示模拟器/游戏）
                     if (true) DesktopDock(s, a, emptyList(), apps, openFrom = ::openFrom)
                     // cn58: 维护区（终端 / 远程通道 / 检查更新）
-                    MaintenanceDock(ctx)
+                    // cn71: 侧边工具箱删掉后，分享日志 / 启动安卓应用 / 回到后台 搬到这一行
+                    MaintenanceDock(ctx, a)
                 }
             }
         },
@@ -175,10 +178,11 @@ private fun compactDesktop() = LocalNarrowPane.current || LocalConfiguration.cur
    · 远程通道：DiagnosticChannel 8911 接口的开关与提示 —— 这个跑在 App 层，Linux 挂了也能救
    · 检查更新：读局域网 latest.json 比对 versionCode */
 @Composable
-private fun MaintenanceDock(ctx: android.content.Context) {
+private fun MaintenanceDock(ctx: android.content.Context, a: FrontEndActions) {
     val colors = MaterialTheme.colorScheme
     val narrow = LocalNarrowPane.current
     var showTerm by remember { mutableStateOf(false) }
+    var showAndroidApps by remember { mutableStateOf(false) }
     var diagOn by remember { mutableStateOf(com.droiddeck.launcher.core.DiagnosticChannel.running()) }
     var note by remember { mutableStateOf<String?>(null) }
     var checking by remember { mutableStateOf(false) }
@@ -191,7 +195,8 @@ private fun MaintenanceDock(ctx: android.content.Context) {
         )
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(start = if (narrow) 20.dp else 44.dp, end = 20.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(start = if (narrow) 20.dp else 44.dp, end = 20.dp),
         ) {
             HeroIconButton(Icons.Outlined.Terminal, "终端", null, "maint:term") { showTerm = true }
             // cn64: 图标下加「已开/已关」文字；关的时候用灰色，开用青色。
@@ -243,6 +248,12 @@ private fun MaintenanceDock(ctx: android.content.Context) {
                     }
                 }
             }
+            // cn71：原来只在侧边工具箱里能点的三个动作，搬到首页维护行
+            HeroIconButton(Icons.Outlined.Share, "分享日志", null, "maint:share") { a.onShareLogs() }
+            HeroIconButton(Icons.Outlined.Apps, "安卓应用", null, "maint:apps") { showAndroidApps = true }
+            HeroIconButton(Icons.AutoMirrored.Outlined.ExitToApp, "回到后台", null, "maint:bg") {
+                ctx.findActivity()?.moveTaskToBack(true)
+            }
         }
         note?.let {
             Text(
@@ -271,6 +282,62 @@ private fun MaintenanceDock(ctx: android.content.Context) {
             }
         }
     }
+    if (showAndroidApps) {
+        // 读应用列表要遍历 launcher + 解图标，放到 IO 线程，别卡首页
+        val apps by produceState(initialValue = emptyList<com.droiddeck.launcher.HomeApp.LaunchableApp>(), showAndroidApps) {
+            value = withContext(Dispatchers.IO) {
+                runCatching { com.droiddeck.launcher.HomeApp.launchableApps(ctx) }.getOrDefault(emptyList())
+            }
+        }
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showAndroidApps = false }) {
+            androidx.compose.material3.Surface(
+                Modifier.fillMaxWidth().heightIn(max = 520.dp),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("启动安卓应用", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        androidx.compose.material3.TextButton(onClick = { showAndroidApps = false }) { Text("关闭") }
+                    }
+                    if (apps.isEmpty()) {
+                        Text(
+                            "正在读取应用列表…（若一直为空，说明这台机器上没有可启动的安卓应用）", fontSize = 12.sp, color = colors.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    } else {
+                        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                            apps.forEach { app ->
+                                Text(
+                                    app.label, fontSize = 14.sp, color = colors.onBackground, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth()
+                                        .clickable {
+                                            showAndroidApps = false
+                                            a.onAndroidApp(app, null)
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 从 Compose 的 Context 往上找到 Activity（「回到后台」要用 moveTaskToBack）。 */
+private fun android.content.Context.findActivity(): android.app.Activity? {
+    var c: android.content.Context? = this
+    while (c is android.content.ContextWrapper) {
+        if (c is android.app.Activity) return c
+        c = c.baseContext
+    }
+    return null
 }
 
 @Composable

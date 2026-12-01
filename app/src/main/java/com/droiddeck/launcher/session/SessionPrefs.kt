@@ -63,13 +63,6 @@ object SessionPrefs {
             .takeIf { value -> orientationOptions.any { it.first == value } }
             ?: ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
 
-    /** The session menu's width in dp the user dragged it to; null keeps the default. */
-    fun drawerWidthDp(context: Context): Int? = prefs(context).getInt("drawerWidthDp", 0).takeIf { it > 0 }
-
-    fun setDrawerWidthDp(context: Context, dp: Int) {
-        prefs(context).edit().putInt("drawerWidthDp", dp).apply()
-    }
-
     fun setOrientation(context: Context, orientation: Int) {
         require(orientationOptions.any { it.first == orientation })
         prefs(context).edit().putInt("orientation", orientation).apply()
@@ -361,19 +354,6 @@ object SessionPrefs {
         prefs(context).edit().apply { if (fps > 0) putInt(key, fps) else remove(key) }.apply()
     }
 
-    fun drawerCornerTap(context: Context): Boolean =
-        prefs(context).getBoolean("drawerCornerTap", android.os.Build.MANUFACTURER.equals("Oculus", true) || android.os.Build.MANUFACTURER.equals("Meta", true))
-
-    fun setDrawerCornerTap(context: Context, on: Boolean) {
-        prefs(context).edit().putBoolean("drawerCornerTap", on).apply()
-    }
-
-    fun drawerHintShown(context: Context): Int = prefs(context).getInt("drawerHintShown", 0)
-
-    fun countDrawerHint(context: Context) {
-        prefs(context).edit().putInt("drawerHintShown", drawerHintShown(context) + 1).apply()
-    }
-
     fun libraryShowUninstalled(context: Context): Boolean = prefs(context).getBoolean("libraryShowUninstalled", false)
 
     fun setLibraryShowUninstalled(context: Context, show: Boolean) {
@@ -479,18 +459,6 @@ object SessionPrefs {
         val e = p.edit()
         if (!p.contains("developerTools") && p.getBoolean("agentTab", false)) e.putBoolean("developerTools", true)
         e.remove("gameStoresEnabled").remove("soundtracksEnabled").remove("agentTab").putInt("navTabLayout", version).apply()
-    }
-
-    fun drawerPageOrder(context: Context): List<String> = idList(prefs(context).getString("drawerPageOrder", null))
-
-    fun setDrawerPageOrder(context: Context, order: List<String>) {
-        prefs(context).edit().putString("drawerPageOrder", order.joinToString(",")).apply()
-    }
-
-    fun drawerPageHidden(context: Context): Set<String> = idList(prefs(context).getString("drawerPageHidden", null)).toSet()
-
-    fun setDrawerPageHidden(context: Context, keys: Set<String>) {
-        prefs(context).edit().putString("drawerPageHidden", keys.joinToString(",")).apply()
     }
 
     fun setNavTabHidden(context: Context, keys: Set<String>) {
@@ -682,12 +650,6 @@ object SessionPrefs {
 
     fun setBackHold(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean("backHold", on).apply()
-    }
-
-    fun dockedMenuController(context: Context): Boolean = prefs(context).getBoolean("dockedMenuController", false)
-
-    fun setDockedMenuController(context: Context, on: Boolean) {
-        prefs(context).edit().putBoolean("dockedMenuController", on).apply()
     }
 
     fun backActionsInverted(context: Context): Boolean = prefs(context).getBoolean("backActionsInverted", false)

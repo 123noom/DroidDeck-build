@@ -108,10 +108,21 @@ object DiagnosticChannel {
                 token != TOKEN -> "unauthorized\n需要请求头 X-DD-Token: $TOKEN\n"
                 path.startsWith("/ping") -> "dd-diagnostic ok\n"
                 path.startsWith("/state") -> state(ctx)
-                path.startsWith("/log") -> logs(ctx)
+                path.startsWith("/log") -> logs(ctx, path)
                 path.startsWith("/run") -> runCommand(ctx, reqBody)
                 path.startsWith("/file") -> fileOp(ctx, path, reqBody)
-                else -> "可用路径:\n  /ping   存活检查\n  /state  当前状态\n  /log    最近日志\n" +
+                else -> "可用路径（全部需要请求头 X-DD-Token: $TOKEN）:\n" +
+                    "  /ping   存活检查\n" +
+                    "  /state  当前状态（KEY=value，一行一个）：\n" +
+                    "          device.* app version linuxfs steam\n" +
+                    "          session.running/mode/phase/id/guestPid/firstFrameSeen/lastTransitionAt/\n" +
+                    "          suspended/suspendPolicy/logDirectory；失败时多 session.failed.code/message/status\n" +
+                    "          program/gameId/steam.ui/fpsLimit/refreshHz/secondScreenMode/hdr/pip/mic\n" +
+                    "          keyboard.shown/imeShowing（虚拟键盘弹没弹）\n" +
+                    "          disk.used.human/disk.free(Gb)/mem.used.human/mem.available(Mb)\n" +
+                    "          channel.port/listening/addr；bind 失败时多 channel.error\n" +
+                    "  /log    最近一次会话的日志（默认最新目录，末 120 行 session.log + 60 行 app.log/events.jsonl）\n" +
+                    "  /log?dir=<目录名>   指定某个历史会话目录（目录名在 /log 输出的 logs.recent 里）\n" +
                     "  POST /run   请求体=命令，在 linuxfs 目录下执行（App 权限）\n" +
                     "  GET  /file?path=<相对路径>        读文件\n" +
                     "  POST /file?path=<相对路径>        写入（请求体=内容）\n"
@@ -140,6 +151,7 @@ object DiagnosticChannel {
     private fun state(ctx: Context): String {
         val sb = StringBuilder()
         val root = File(ctx.filesDir, "linuxfs")
+        val s = com.droiddeck.launcher.session.SessionState
         // 身份放最前面：多台设备时一眼看出是哪台
         sb.appendLine("device.model=${DeviceIdentity.model(ctx)}")
         sb.appendLine("device.name=${DeviceIdentity.name(ctx)}")
@@ -149,32 +161,170 @@ object DiagnosticChannel {
         sb.appendLine("versionCode=${com.droiddeck.launcher.BuildConfig.VERSION_CODE}")
         sb.appendLine("linuxfs=${if (root.isDirectory) "present" else "missing"}")
         sb.appendLine("steam=${if (File(root, "root/.local/share/Steam/steam.sh").exists()) "yes" else "no"}")
-        sb.appendLine("session.running=${com.droiddeck.launcher.session.SessionState.running}")
-        sb.appendLine("session.mode=${com.droiddeck.launcher.session.SessionState.mode}")
-        sb.appendLine("session.phase=${com.droiddeck.launcher.session.SessionState.phase}")
+
+        // cn71: 会话详情 —— 全部来自 SessionState（session/SessionState.kt），远程排查不用再进桌面
+        sb.appendLine("session.running=${s.running}")
+        sb.appendLine("session.mode=${s.mode}")
+        sb.appendLine("session.phase=${s.phase}")
+        sb.appendLine("session.id=${s.sessionId ?: "none"}")
+        sb.appendLine("session.guestPid=${s.guestPid}")
+        sb.appendLine("session.firstFrameSeen=${s.firstFrameSeen}")
+        sb.appendLine("session.lastTransitionAt=${s.lastTransitionAt}")
+        if (s.lastTransitionAt > 0) {
+            sb.appendLine("session.lastTransitionAt.human=${time(s.lastTransitionAt)}")
+        }
+        sb.appendLine("session.suspended=${s.suspended}")
+        val suspendPolicy = runCatching {
+            com.droiddeck.launcher.session.SessionPrefs.suspendPolicy(ctx, s.mode)
+        }.getOrDefault("?")
+        sb.appendLine("session.suspendPolicy=$suspendPolicy")
+        sb.appendLine("session.logDirectory=${s.logDirectory?.path ?: "none"}")
+        // 失败信息只在真的失败过时出现（正常会话里这三行不存在，别当成字段缺失）
+        if (s.failureCode != null || s.failureMessage != null || s.failureStatus != null) {
+            sb.appendLine("session.failed.code=${s.failureCode ?: ""}")
+            sb.appendLine("session.failed.message=${oneLine(s.failureMessage)}")
+            sb.appendLine("session.failed.status=${s.failureStatus?.toString() ?: ""}")
+        }
+
+        // 跑的是什么 + 画面参数
+        sb.appendLine("program=${s.program ?: "none"}")
+        sb.appendLine("gameId=${s.gameId ?: ""}")
+        sb.appendLine("steam.ui=${s.steamUi ?: ""}")
+        sb.appendLine("fpsLimit=${s.fpsLimit}")
+        sb.appendLine("refreshHz=${s.refreshHz}")
+        sb.appendLine("secondScreenMode=${s.secondScreenMode}")
+        sb.appendLine("hdr=${s.hdr}")
+        sb.appendLine("pip=${s.pipActive}")
+        sb.appendLine("mic=${s.micEnabled}")
+
+        // 虚拟键盘弹没弹（KeyboardHost 的实例字段在别的类里读不到，靠它自己写的镜像）
+        sb.appendLine("keyboard.shown=${com.droiddeck.launcher.input.KeyboardHost.shownSnapshot}")
+        sb.appendLine("keyboard.imeShowing=${com.droiddeck.launcher.input.KeyboardHost.imeShowingSnapshot}")
+
         sb.appendLine("desktop.settings.cpu=${DesktopPrefs.cpuMode(ctx)}")
         sb.appendLine("desktop.settings.memMb=${DesktopPrefs.memoryLimitMb(ctx)}")
+
+        // 空间/内存：复用 ui/DesktopSetup.kt 里现成的两个读数 + 两个纯数字版本
+        sb.appendLine("disk.used.human=${com.droiddeck.launcher.ui.diskUsage()}")
+        sb.appendLine("disk.free=${com.droiddeck.launcher.ui.diskFreeGb()}")
+        sb.appendLine("mem.used.human=${com.droiddeck.launcher.ui.memoryReadout()}")
+        sb.appendLine("mem.available=${com.droiddeck.launcher.ui.memAvailableMb()}")
+
+        // 通道自身：端口是否真的在听，以及 bind 失败的原因
+        sb.appendLine("channel.port=$PORT")
+        sb.appendLine("channel.listening=$running")
+        sb.appendLine("channel.addr=${com.droiddeck.launcher.ui.diagnosticAddress()}")
+        lastError?.let { sb.appendLine("channel.error=${oneLine(it)}") }
         return sb.toString()
     }
 
-    private fun logs(ctx: Context): String {
+    private fun time(ms: Long): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date(ms))
+
+    /** 单行化：失败消息可能带换行，塞进 KEY=value 会打断一行一个的格式。 */
+    private fun oneLine(text: String?): String =
+        (text ?: "").replace("\r", " ").replace("\n", " ").trim()
+
+    /**
+     * cn71: 读真实日志。
+     *
+     * 旧版找的是 linuxfs/tmp 下的 *.log —— 全仓库没有任何代码往那里写，所以永远回「没有找到日志文件」。
+     * 真实位置：files/logs/<yyyy-MM-dd>-NN-<label>/（SessionPaths.beginOrCurrent 建目录，
+     * SessionService.openSessionFolder 往里面写 session.log / app.log / events.jsonl /
+     * device.txt / network.txt）。按修改时间取最新的一个会话目录，正在跑的那个一定最新。
+     * 可选 ?dir=<目录名> 指定某个历史会话。
+     */
+    private fun logs(ctx: Context, path: String = ""): String {
         val out = StringBuilder()
-        val root = File(ctx.filesDir, "linuxfs")
-        val candidates = listOf(
-            File(root, "tmp/droiddeck-session.log"),
-            File(root, "tmp/dd-test.log"),
-            File(root, "tmp/dd2.log"),
-            File(root, "root/.dd-agent.log"),
-        )
-        for (f in candidates) {
-            if (f.isFile && f.length() > 0) {
-                out.appendLine("=== ${f.name} (${f.length()} bytes) ===")
-                runCatching { out.appendLine(f.readLines().takeLast(120).joinToString("\n")) }
-                out.appendLine()
-            }
+        val logsRoot = runCatching { com.droiddeck.launcher.runtime.LinuxRuntime.logDir(ctx).canonicalFile }
+            .getOrElse { com.droiddeck.launcher.runtime.LinuxRuntime.logDir(ctx) }
+        val folders = runCatching {
+            logsRoot.listFiles { f -> com.droiddeck.launcher.session.SessionPaths.isSessionFolder(f) }
+                ?.sortedByDescending { it.lastModified() }
+                ?.toList() ?: emptyList()
+        }.getOrDefault(emptyList())
+
+        val wanted = runCatching {
+            java.net.URLDecoder.decode(path.substringAfter("dir=", "").substringBefore('&'), "UTF-8")
+        }.getOrElse { "" }
+        // 当前会话目录优先（它一定是正在写的那个；日志关掉时它在 cacheDir 下，会话结束会删）
+        val currentDir = com.droiddeck.launcher.session.SessionState.logDirectory?.takeIf { it.isDirectory }
+        val target = when {
+            wanted.isNotBlank() -> folders.firstOrNull { it.name == wanted }
+            currentDir != null -> currentDir
+            folders.isNotEmpty() -> folders.first()
+            else -> null
         }
-        if (out.isEmpty()) out.append("没有找到日志文件。\n桌面启动后日志会出现在 linuxfs/tmp/ 下。\n")
+        if (target == null) {
+            return "没有找到日志目录。\n" +
+                "期望位置: ${logsRoot.path}/<日期>-NN-<标签>/\n" +
+                "已有目录: ${folders.size} 个\n" +
+                (if (wanted.isNotBlank()) "指定的 dir=$wanted 不存在\n" else "") +
+                "（设置里关掉日志时，会话日志写到 cacheDir/session-logs 并在会话结束时删除）\n"
+        }
+
+        out.appendLine("=== 日志目录: ${target.name} ===")
+        out.appendLine("path=${target.path}")
+        out.appendLine("mtime=${time(target.lastModified())}（${target.lastModified()}）")
+        out.appendLine("logs.root=${logsRoot.path}")
+        out.appendLine("logs.count=${folders.size}")
+        if (!target.path.startsWith(logsRoot.path)) {
+            out.appendLine("logs.note=当前会话日志不在 files/logs 下（设置里关了日志，会话结束会被删除）")
+        }
+        if (folders.size > 1) {
+            out.appendLine("logs.recent=" + folders.drop(1).take(5).joinToString(",") { it.name })
+        }
+        out.appendLine()
+
+        // 多文件聚合：每个文件只取末尾若干行，顺序是「先看进程日志，再看事件流」
+        val parts = listOf(
+            "session.log" to 120,
+            "app.log" to 60,
+            "events.jsonl" to 60,
+            "device.txt" to 25,
+            "network.txt" to 20,
+        )
+        var printed = 0
+        for ((name, lines) in parts) {
+            val f = File(target, name)
+            if (!f.isFile || f.length() <= 0) continue
+            out.appendLine("=== $name (${f.length()} bytes) 末 $lines 行 ===")
+            runCatching { out.appendLine(tail(f, lines).joinToString("\n")) }
+            out.appendLine()
+            printed++
+        }
+        if (printed == 0) {
+            out.appendLine("（这个目录里上面 5 个文件都没有内容）")
+        }
+        val known = parts.map { it.first }.toSet()
+        val extra = target.listFiles()?.filter { it.isFile && it.name !in known }?.sortedBy { it.name } ?: emptyList()
+        if (extra.isNotEmpty()) {
+            out.appendLine("目录内其他文件: " + extra.joinToString(", ") { "${it.name}(${it.length()})" })
+        }
         return out.toString()
+    }
+
+    /**
+     * 读文件末尾 n 行。session.log 可能几 MB，绝不能整份 readLines 进内存。
+     * 从末尾往回最多读 512KB，再从中间截断时丢掉第一行半行。
+     */
+    private fun tail(f: File, n: Int, maxBytes: Int = 512 * 1024): List<String> {
+        val len = f.length()
+        val start = if (len > maxBytes) len - maxBytes else 0L
+        java.io.RandomAccessFile(f, "r").use { raf ->
+            raf.seek(start)
+            val buf = ByteArray((len - start).toInt())
+            var read = 0
+            while (read < buf.size) {
+                val k = raf.read(buf, read, buf.size - read)
+                if (k <= 0) break
+                read += k
+            }
+            val text = String(buf, 0, read, Charsets.UTF_8)
+            val lines = text.split('\n')
+            val cleaned = if (start > 0 && lines.size > 1) lines.drop(1) else lines
+            return cleaned.filter { it.isNotEmpty() }.takeLast(n)
+        }
     }
 
     /**

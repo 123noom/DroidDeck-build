@@ -152,11 +152,9 @@ fun PcKeyboard(
                         mods = mods, shifted = shifted, capsOn = capsOn, firstKey = firstKey,
                         onPress = ::press, onRelease = ::release, onImeToggle = onImeToggle,
                     )
-                    PcKeyboardTouchpad(
-                        modifier = Modifier.weight(0.55f).fillMaxHeight(),
-                        onDelta = onPointerDelta,
-                        onClick = onPointerClick,
-                    )
+                    // cn71：中间触摸板按主人要求取消（2026-12-01「键盘的触摸板取消，感觉好像没那么必要」）。
+                    // 左右两列各 weight(1f) 自动平分整个宽度。
+                    Spacer(Modifier.width(6.dp))
                     KeyColumn(
                         rows = PC_KEY_ROWS_RIGHT, rowHeight = rowHeight, modifier = Modifier.weight(1f),
                         mods = mods, shifted = shifted, capsOn = capsOn, firstKey = null,

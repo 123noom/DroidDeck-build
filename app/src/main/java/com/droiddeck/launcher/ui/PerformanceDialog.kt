@@ -195,6 +195,12 @@ fun PerformancePage(
                 )
             }
         }
+        // cn71：侧边工具箱删除后搬过来的显示/性能设置（原来只在抽屉里能改）
+        HudSettingsPanel(host)
+        ScreenEffectsPanel(host)
+        TextureFilteringPanel(host)
+        BottomStripHudPanel(host)
+
         if (phantomWarning != null) {
             Spacer(Modifier.height(16.dp))
             Column(

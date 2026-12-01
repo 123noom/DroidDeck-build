@@ -235,7 +235,6 @@ internal fun BarButton(
 
 internal val SecondScreenMode.icon: ImageVector get() = when (this) {
     SecondScreenMode.NONE -> Icons.Outlined.DesktopAccessDisabled
-    SecondScreenMode.MENU -> Icons.Outlined.MoreHoriz
     SecondScreenMode.KEYBOARD_TRACKPAD -> Icons.Outlined.Keyboard
     SecondScreenMode.TERMINAL -> Icons.Outlined.Terminal
     SecondScreenMode.DECK_CONTROLS -> Icons.Outlined.SportsEsports

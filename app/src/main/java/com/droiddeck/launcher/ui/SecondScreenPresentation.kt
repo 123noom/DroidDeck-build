@@ -407,7 +407,7 @@ class SecondScreenPresentation(
                     (onSteamMenu to onQam).takeIf { SessionState.mode == SessionService.MODE_STEAM }, onSwap,
                     picker = picker?.let { pick -> { pick(SecondScreenMode.DESKTOP) } }), weightParams())
             }
-            SecondScreenMode.NONE, SecondScreenMode.MENU -> Unit
+            SecondScreenMode.NONE -> Unit
         }
     }
 
@@ -545,4 +545,4 @@ internal enum class BottomScreenLight(val brightness: Float) {
 }
 
 /** Modes drawn with the bottom bar, which the pull tab can bring back. */
-internal val SecondScreenMode.hasBar: Boolean get() = this != SecondScreenMode.NONE && this != SecondScreenMode.MENU && this != SecondScreenMode.DESKTOP
+internal val SecondScreenMode.hasBar: Boolean get() = this != SecondScreenMode.NONE && this != SecondScreenMode.DESKTOP

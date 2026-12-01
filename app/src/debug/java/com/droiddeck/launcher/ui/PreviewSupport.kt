@@ -64,25 +64,3 @@ internal val sampleActions: FrontEndActions = FrontEndActions(
     onSetPhantomProcessLimit = { _, _ -> },
 )
 
-/** The in-game menu's actions with settled sample values; its switches do nothing. */
-internal fun sampleDrawerActions(
-    steam: Boolean = true, desktop: Boolean = false, secondScreen: SecondScreenMode? = null,
-): DrawerActions = DrawerActions(
-    steam = steam, desktop = desktop, title = if (!steam && !desktop) "Hades" else null,
-    isHomeApp = false, androidApps = emptyList(),
-    hudOn = true, onHud = {},
-    frameGen = FrameGen.Mode.OFF, onFrameGenPick = {},
-    lossless = Lossless.State.NONE,
-    oscMode = SessionPrefs.OSC_AUTO, onOsc = {},
-    suspendPolicy = SessionPrefs.SUSPEND_MANUAL, onSuspendPolicy = {},
-    backActionsInverted = false, onBackActionsInverted = {},
-    touchMode = SessionPrefs.TOUCH_AUTO, onTouch = {}, touchAuto = "Auto (direct)",
-    fexPreset = "", onFexPreset = {},
-    secondScreenMode = secondScreen ?: SecondScreenMode.NONE, onSecondScreenMode = {}, secondScreenNone = secondScreen == null,
-    secondScreenDisplays = listOfNotNull(secondScreen?.let { SecondScreenDisplay(2, "Built-in · 1240×1080") }),
-    selectedSecondScreenDisplay = if (secondScreen != null) 2 else -1, onSecondScreenDisplay = {},
-    gameSwapAvailable = secondScreen != null, dashboardAvailable = secondScreen != null,
-    onImportLossless = {}, onKeyboard = {}, onHardwareKeyboard = {},
-    onSteamMenu = if (steam) ({}) else null, onQam = if (steam) ({}) else null,
-    onLaunchAndroidApp = { _, _ -> }, onBackground = {}, onShareLogs = {}, onStop = {}, onClose = {},
-)

@@ -57,12 +57,9 @@ import com.droiddeck.launcher.stores.StoresState
 /** What the Library pretends while a developer previews it. Nothing here is saved: a restart always comes back to [OFF]. */
 internal enum class LibraryPreview { OFF, NOTHING_INSTALLED, SIGNED_OUT, SAMPLE }
 
-internal enum class DrawerPreview { STEAM, DESKTOP, GAME }
-
 /** Developer tools' preview states: screens that are otherwise hard to reach, shown without changing anything real. */
 internal object DevPreview {
     var library by mutableStateOf(LibraryPreview.OFF)
-    var drawer by mutableStateOf<DrawerPreview?>(null)
     /** The UI zoo sheet: where previews are picked, one at a time, only when asked for. */
     var zoo by mutableStateOf(false)
     /** Opt-in: a preview button where its state lives (the Library's toolbar), for switching states without the zoo. */
@@ -114,89 +111,6 @@ internal fun LibraryPreviewPill(modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * The in-game menu over the launcher, for looking at without starting a session. Its switches change only this preview: nothing
- * is saved and no session is told. Back or Close ends it.
- */
-@Composable
-internal fun SessionDrawerPreview(secondScreens: List<SecondScreenDisplay>) {
-    val mode = DevPreview.drawer ?: return
-    val ctx = LocalContext.current
-    val close = { DevPreview.drawer = null }
-    var page by remember { mutableStateOf(SessionDrawerPage.CONTROLLER) }
-    // A session's activity routes these keys to its menu; the launcher has no such routing, so the preview does it.
-    var layerOpen by remember { mutableStateOf(false) }
-    var backRequests by remember { mutableStateOf(0) }
-    val back = { if (layerOpen) backRequests++ else close() }
-    BackHandler { back() }
-    var hud by remember { mutableStateOf(SessionPrefs.hudEnabled(ctx)) }
-    var touch by remember { mutableStateOf(SessionPrefs.touchMode(ctx)) }
-    var osc by remember { mutableStateOf(SessionPrefs.oscMode(ctx)) }
-    var fex by remember { mutableStateOf(SessionPrefs.fexPreset(ctx)) }
-    var inverted by remember { mutableStateOf(SessionPrefs.backActionsInverted(ctx)) }
-    var suspend by remember { mutableStateOf(SessionPrefs.SUSPEND_MANUAL) }
-    var frameGen by remember { mutableStateOf(FrameGen.Mode.OFF) }
-    var second by remember { mutableStateOf(SecondScreenMode.NONE) }
-    var fps by remember { mutableStateOf(0) }
-    val steam = mode == DrawerPreview.STEAM
-    val actions = DrawerActions(
-        steam = steam,
-        desktop = mode == DrawerPreview.DESKTOP,
-        title = if (mode == DrawerPreview.GAME) stringResource(R.string.session_title_game) else null,
-        isHomeApp = false,
-        androidApps = emptyList(),
-        hudOn = hud, onHud = { hud = it },
-        frameGen = frameGen, onFrameGenPick = { frameGen = it },
-        lossless = Lossless.State.NONE,
-        oscMode = osc, onOsc = { osc = it },
-        suspendPolicy = suspend, onSuspendPolicy = { suspend = it },
-        backActionsInverted = inverted, onBackActionsInverted = { inverted = it },
-        touchMode = touch, onTouch = { touch = it },
-        touchAuto = stringResource(R.string.session_touch_auto_direct),
-        fexPreset = fex, onFexPreset = { fex = it },
-        fpsLimit = fps, onFpsLimit = { fps = it },
-        secondScreenMode = second, onSecondScreenMode = { second = it },
-        secondScreenDisplays = secondScreens,
-        selectedSecondScreenDisplay = secondScreens.firstOrNull()?.id ?: -1,
-        onSecondScreenDisplay = {},
-        onImportLossless = {},
-        onKeyboard = {}, onHardwareKeyboard = {},
-        onSteamMenu = if (steam) ({}) else null,
-        onQam = if (steam) ({}) else null,
-        onLaunchAndroidApp = { _, _ -> },
-        onBackground = close,
-        onShareLogs = {},
-        onStop = close,
-        onClose = close,
-    )
-    Box(
-        Modifier.fillMaxSize().testTag("dev-preview-drawer")
-            .onPreviewKeyEvent { e ->
-                val code = e.nativeKeyEvent.keyCode
-                if (code != android.view.KeyEvent.KEYCODE_BUTTON_L1 && code != android.view.KeyEvent.KEYCODE_BUTTON_R1) return@onPreviewKeyEvent false
-                if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
-                    page = sessionDrawerPages().let { it.strip().step(it.tabFor(page), if (code == android.view.KeyEvent.KEYCODE_BUTTON_R1) 1 else -1) }
-                }
-                true
-            }
-            .onKeyEvent { e ->
-                if (e.nativeKeyEvent.keyCode != android.view.KeyEvent.KEYCODE_BUTTON_B) return@onKeyEvent false
-                if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) back()
-                true
-            }
-            .background(Brush.linearGradient(listOf(Color(0xFF1B2A3A), Color(0xFF0B0F14), Color(0xFF2A1B2E)))),
-    ) {
-        Text(
-            stringResource(R.string.dev_preview_drawer_backdrop), fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f),
-            modifier = Modifier.align(Alignment.BottomStart).padding(24.dp),
-        )
-        SessionDrawer(
-            true, page, controllerActive = true, onPageChange = { page = it }, a = actions,
-            backRequest = backRequests, onLayerChange = { layerOpen = it },
-        )
-    }
-}
-
 /** Developer tools' UI zoo: a sheet listing the previews. Nothing shows until one is picked, and picking one closes the sheet. */
 @Composable
 internal fun UiZooSheet() {
@@ -208,13 +122,6 @@ internal fun UiZooSheet() {
         }
         androidx.compose.foundation.layout.Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             val show = stringResource(R.string.dev_ui_zoo_show)
-            SettingsGroup(stringResource(R.string.dev_preview_drawer)) {
-                for ((mode, label) in listOf(
-                    DrawerPreview.STEAM to R.string.source_steam,
-                    DrawerPreview.DESKTOP to R.string.rail_desktop,
-                    DrawerPreview.GAME to R.string.session_title_game,
-                )) ActionRow(stringResource(label), null, show, onClick = { close(); DevPreview.drawer = mode }, modifier = Modifier.testTag("zoo-drawer-${mode.name.lowercase()}"))
-            }
             SettingsGroup(stringResource(R.string.dev_preview_library)) {
                 for ((mode, label) in listOf(
                     LibraryPreview.NOTHING_INSTALLED to R.string.dev_preview_library_nothing_installed,
