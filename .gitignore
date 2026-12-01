@@ -38,3 +38,10 @@ app/src/main/assets/hybris/
 /tools/vr/out/
 app/src/main/assets/linuxfs/usr/local/lib/droiddeck-rockstar/
 app/src/main/assets/linuxfs/usr/local/lib/droiddeck-epic/
+
+# 测试缓存（三方协同开发规范 §2.5 白名单）
+.pytest_cache/
+.coverage
+coverage/
+tmp/
+node_modules/.cache/
