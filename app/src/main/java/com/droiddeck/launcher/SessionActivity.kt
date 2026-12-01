@@ -245,6 +245,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private val TRACKPAD_GAIN = 1.8f
     /** cn68：底边左右滑 + 停住 2 秒 → 呼出/收起键盘（首次用到时创建） */
     private var sideEdgeSwipe: com.droiddeck.launcher.input.SideEdgeKeyboardSwipe? = null
+    /** cn72：边缘手势的视觉提示（划到/划够了/还剩几秒）。没有它用户不知道自己在干嘛。 */
+    private var edgeHint: com.droiddeck.launcher.ui.EdgeHintView? = null
     private val inputOutput = object : InputOutput {
         override fun key(code: Int, down: Boolean) { heldKeys.set(4, code, down) }
         override fun button(code: Int, down: Boolean) { heldButtons.set(4, code, down) }
@@ -980,6 +982,16 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             override fun onResolvePointerIcon(event: MotionEvent, pointerIndex: Int): android.view.PointerIcon? =
                 if (platformPointerShown == true) super.onResolvePointerIcon(event, pointerIndex) else null
         }.apply { addView(sessionOverlay) })
+        // cn72：边缘手势提示层。不吃触摸，纯画图，盖在所有内容之上。
+        // 放在 setContentView 之前是因为 root 还没 attach，加 View 不会触发多余布局。
+        val hint = com.droiddeck.launcher.ui.EdgeHintView(this).apply {
+            setHoldMsTotal(2000L)
+        }
+        root.addView(hint, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT,
+        ))
+        edgeHint = hint
         setContentView(root)
         // cn71：左右边缘各留 24dp，让「边缘往内划停 2 秒呼键盘」手势能拿到触摸。
         // 不给安卓手势导航机型加这个排除区，从左/右边缘内划会被系统「返回」先抢走，事件根本到不了 App。
@@ -2986,6 +2998,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                     holdMs = 2000L,        // 主人 2026-12-01 选「停 2 秒，最不容易误触」
                     replay = { ev -> dispatchToChildren(ev) },
                     onTriggered = { togglePcKeyboard() },
+                    onProgress = { e, isReady, isArmed -> edgeHint?.onProgress(e, isReady, isArmed) },
                 ).also { sideEdgeSwipe = it }
             }
             // cn71 临时诊断日志：确认触摸事件到底有没有进到 App（三星边缘手势会吞事件）。

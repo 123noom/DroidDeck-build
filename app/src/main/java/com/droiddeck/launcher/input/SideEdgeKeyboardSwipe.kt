@@ -62,6 +62,15 @@ class SideEdgeKeyboardSwipe(
     private val crossTolerancePx: Float = 96f,
     private val replay: (MotionEvent) -> Unit,
     private val onTriggered: () -> Unit,
+    /**
+     * 进度回调（cn72 加）：让界面能显示「划到了 / 还差多少 / 正在等 2 秒」。
+     * 主人 2026-12-01 反馈「看不到任何动画，不知道划到没划到」—— 没有反馈等于不可用。
+     *
+     * @param edge 当前是从哪条边起手的；[Edge.NONE] 表示手势已结束，界面该收起提示。
+     * @param ready 是否已经划够距离（true = 现在开始等 2 秒，松手会作废）。
+     * @param armed 是否还扣着事件（false 表示这一轮已结束）。
+     */
+    private val onProgress: (Edge, ready: Boolean, armed: Boolean) -> Unit = { _, _, _ -> },
 ) {
     /** [onTouch] 的处理结果。 */
     enum class Result {
@@ -75,7 +84,8 @@ class SideEdgeKeyboardSwipe(
     private enum class State { IDLE, PENDING, SLID, TRIGGERED }
 
     /** 这次按下是从哪条边开始的。方向判定必须带符号，否则「往屏幕外划」也会算数。 */
-    private enum class Edge { NONE, LEFT, RIGHT }
+    /** 起手边。cn72 起对界面可见（进度提示要用）。 */
+    enum class Edge { NONE, LEFT, RIGHT }
 
     private val handler = Handler(Looper.getMainLooper())
     private val held = ArrayList<MotionEvent>()
@@ -108,8 +118,10 @@ class SideEdgeKeyboardSwipe(
         handler.removeCallbacks(hold)
         handler.removeCallbacks(cap)
         drop()
+        val hadEdge = edge != Edge.NONE
         state = State.IDLE
         edge = Edge.NONE
+        if (hadEdge) onProgress(Edge.NONE, false, false)
     }
 
     /**
@@ -148,6 +160,7 @@ class SideEdgeKeyboardSwipe(
                 state = State.PENDING
                 keep(event)
                 handler.postDelayed(cap, maxHoldMs)
+                onProgress(edge, false, true)   // 划到了，但距离还不够
                 return Result.HANDLED
             }
 
@@ -175,6 +188,7 @@ class SideEdgeKeyboardSwipe(
                             lastX = x
                             lastY = y
                             handler.postDelayed(hold, holdMs)
+                            onProgress(edge, true, true)   // 距离够了，开始等 2 秒
                         }
                     }
                     State.SLID -> {
@@ -188,6 +202,7 @@ class SideEdgeKeyboardSwipe(
                             lastY = y
                             handler.removeCallbacks(hold)
                             handler.postDelayed(hold, holdMs)
+                            onProgress(edge, true, true)   // 又动了，2 秒重新数
                         }
                     }
                     else -> Unit
@@ -227,6 +242,7 @@ class SideEdgeKeyboardSwipe(
         handler.removeCallbacks(cap)
         state = State.TRIGGERED
         drop()
+        onProgress(Edge.NONE, false, false)
         onTriggered()
     }
 
@@ -235,8 +251,10 @@ class SideEdgeKeyboardSwipe(
         if (state == State.IDLE) return
         handler.removeCallbacks(hold)
         handler.removeCallbacks(cap)
+        val wasEdge = edge
         state = State.IDLE
         edge = Edge.NONE
+        if (wasEdge != Edge.NONE) onProgress(Edge.NONE, false, false)
         val events = held.toList()
         held.clear()
         if (events.isEmpty()) return
