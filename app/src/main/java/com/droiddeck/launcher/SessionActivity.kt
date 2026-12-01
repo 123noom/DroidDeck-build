@@ -2230,6 +2230,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         cancelTouchGestures()
         applyFollowChoice()
         applyFollowOrientation(newConfig)
+        // cn76：折叠/展开时重算键盘尺寸——PcKeyboard 里是 remember 只算一次，
+        // 启动时若在外屏会算成 47%，展开后键盘就比桌面让出的 42% 高出 5%（重叠）。
+        com.droiddeck.launcher.ui.PcKeyboardPrefs.load(this)
         applyNotchInset()
         applyUnfoldedControls()
         resizeOutputForWindow(surfaceW, surfaceH)
