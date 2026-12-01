@@ -1392,6 +1392,21 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                             surfaceView.postDelayed({ pointerListener.onButton(PointerGestures.BTN_RIGHT, false, x, y) }, 50L)
                         }
                     },
+                    // cn84：三指左/右滑 → Alt+Tab / Alt+Shift+Tab 切换窗口，右滑向前。
+                    onSwitchWindow = { forward ->
+                        if (CompositorHost.isStarted) {
+                            try {
+                                sendGuestKey(56, true, 32)              // Alt down
+                                if (!forward) sendGuestKey(42, true, 32) // Shift down
+                                sendGuestKey(15, true, 32)              // Tab down
+                            } finally {
+                                // 每个抬起独立尝试，任一异常都不能让后续修饰键卡住。
+                                runCatching { sendGuestKey(15, false, 32) }
+                                if (!forward) runCatching { sendGuestKey(42, false, 32) }
+                                runCatching { sendGuestKey(56, false, 32) }
+                            }
+                        }
+                    },
                     // cn68：空格左右滑/中键 → 模拟 Ctrl+Space 切 fcitx 中英文
                     onImeToggle = {
                         if (CompositorHost.isStarted) {

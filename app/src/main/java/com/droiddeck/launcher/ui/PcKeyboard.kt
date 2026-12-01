@@ -82,6 +82,9 @@ private const val SPACE_LONG_PRESS_MS = 500L
 /** 按 density 2.25 估出的约 60dp 滚动步长；真机手感不对再调。 */
 private const val SCROLL_STEP_PX = 135f
 
+/** 固定 120px（约 53dp @ density 2.25），作为明确的三指横向滑动距离。 */
+private const val THREE_FINGER_SWIPE_PX = 120f
+
 @Composable
 fun PcKeyboard(
     visible: Boolean,
@@ -91,6 +94,7 @@ fun PcKeyboard(
     onImeToggle: () -> Unit = {},
     onPointerScroll: (steps: Int, horizontal: Boolean) -> Unit = { _, _ -> },
     onPointerRightClick: () -> Unit = {},
+    onSwitchWindow: (forward: Boolean) -> Unit = {},
 ) {
     val pal = LocalPalette.current
     val colors = MaterialTheme.colorScheme
@@ -211,6 +215,8 @@ fun PcKeyboard(
                                                 var lastIds = setOf(down.id)
                                                 var accumX = 0f
                                                 var accumY = 0f
+                                                var accumX3 = 0f
+                                                var switched = false
                                                 while (true) {
                                                     val event = awaitPointerEvent()
                                                     val pressed = event.changes.filter { it.pressed }
@@ -260,6 +266,12 @@ fun PcKeyboard(
                                                                     }
                                                                 }
                                                             }
+                                                        }
+                                                    } else if (maxPointers >= 3 && !switched) {
+                                                        accumX3 += delta.x
+                                                        if (kotlin.math.abs(accumX3) > THREE_FINGER_SWIPE_PX) {
+                                                            switched = true
+                                                            onSwitchWindow(accumX3 > 0f)
                                                         }
                                                     }
                                                     lastCentroid = centroid
