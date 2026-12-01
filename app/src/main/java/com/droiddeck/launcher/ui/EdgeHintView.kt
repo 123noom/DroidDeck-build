@@ -72,6 +72,9 @@ class EdgeHintView(context: Context) : View(context) {
 
     /** 由 SideEdgeKeyboardSwipe.onProgress 调用（主线程）。 */
     fun onProgress(e: SideEdgeKeyboardSwipe.Edge, isReady: Boolean, isArmed: Boolean) {
+        // 先掐掉上一轮的淡出动画：否则它的 withEndAction 会在下一帧把 alpha 推回 0、
+        // visibility 设回 GONE，导致新手势第一阶段的竖条根本不显示。
+        animate().cancel()
         handler.removeCallbacks(tick)
         edge = e
         ready = isReady
@@ -126,8 +129,8 @@ class EdgeHintView(context: Context) : View(context) {
         canvas.drawArc(RectF(cx - r, cy - r, cx + r, cy + r), -90f, 360f * pct, false, ringPaint)
 
         // 中间写还剩几秒（向上取整，让人感觉「快好了」）
-        val remainSec = ((holdMsTotal - elapsed).coerceAtLeast(0L) / 1000f)
-        val label = if (remainSec > 0f) "${remainSec.toInt() + 1}" else "松"
+        val remainMs = (holdMsTotal - elapsed).coerceAtLeast(0L)
+        val label = if (remainMs > 0L) "${(remainMs + 999L) / 1000L}" else "松"
         textPaint.color = Color.WHITE
         val fm = textPaint.fontMetrics
         canvas.drawText(label, cx, cy - (fm.ascent + fm.descent) / 2f, textPaint)
