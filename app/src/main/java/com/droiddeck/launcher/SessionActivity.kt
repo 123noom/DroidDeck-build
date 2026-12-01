@@ -1373,7 +1373,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                 }
                 // cn80：加载阶段不画常驻键盘——它会盖住加载页底部（取消 / 报告问题），
                 // 而加载中本来也用不上键盘；加载结束后 pcKeyboardShown() 自然让它出现。
-                if (pcKeyboardShown() && !loading.visible) com.droiddeck.launcher.ui.PcKeyboard(
+                com.droiddeck.launcher.ui.PcKeyboard(
+                    visible = pcKeyboardShown() && !loading.visible,
                     sendKey = { code, down -> if (CompositorHost.isStarted) sendGuestKey(code, down, 32) },
                     // cn68：中间触摸板 → 相对移动鼠标（1.8 倍增益接近笔记本手感）
                     onPointerDelta = { dx, dy -> if (CompositorHost.isStarted) moveCapturedMouse(dx * TRACKPAD_GAIN, dy * TRACKPAD_GAIN) },

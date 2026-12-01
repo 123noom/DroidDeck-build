@@ -2,11 +2,20 @@ package com.droiddeck.launcher.ui
 
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.input.PC_KEY_ROWS_FULL
+import com.droiddeck.launcher.input.PC_KEY_ROWS_SPLIT_LEFT
+import com.droiddeck.launcher.input.PC_KEY_ROWS_SPLIT_RIGHT
 import com.droiddeck.launcher.input.PC_MODIFIERS
 import com.droiddeck.launcher.input.PcKey
 import androidx.compose.ui.res.stringResource
 import android.view.KeyEvent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -20,12 +29,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -65,6 +76,7 @@ private const val KEY_SPACE = 57
 
 @Composable
 fun PcKeyboard(
+    visible: Boolean,
     sendKey: (Int, Boolean) -> Unit,
     onPointerDelta: (Float, Float) -> Unit = { _, _ -> },
     onPointerClick: () -> Unit = {},
@@ -101,10 +113,15 @@ fun PcKeyboard(
         if (key.code == 58) capsOn = !capsOn
         releaseOnceModifiers()
     }
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        onDispose { for ((code, state) in mods.toMap()) if (state != MOD_OFF) sendKey(code, false) }
+    androidx.compose.runtime.DisposableEffect(visible) {
+        onDispose {
+            for ((code, state) in mods.toMap()) if (state != MOD_OFF) {
+                sendKey(code, false)
+                mods[code] = MOD_OFF
+            }
+        }
     }
-    LaunchedEffect(Unit) { runCatching { firstKey.requestFocus() } }
+    LaunchedEffect(visible) { if (visible) runCatching { firstKey.requestFocus() } }
 
     val prefsContext = LocalContext.current
     remember { PcKeyboardPrefs.load(prefsContext) }
@@ -113,33 +130,51 @@ fun PcKeyboard(
         val maxRows = PC_KEY_ROWS_FULL.size
         val rowHeight = ((maxHeight * (PcKeyboardPrefs.size / 100f) - 24.dp - 3.dp * maxRows - 10.dp) / maxRows)
             .coerceIn(22.dp, 64.dp)
-        Box(
-            Modifier.fillMaxWidth()
-                .graphicsLayer { alpha = PcKeyboardPrefs.opacity / 100f }
-                .background(Color(0xE6101418), RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
-                .border(1.dp, pal.line2, RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
-                .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume(); waitForUpOrCancellation()?.consume() } }
-                .padding(horizontal = 8.dp, vertical = 5.dp),
+        AnimatedVisibility(
+            visible = visible,
+            enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(260, easing = FastOutSlowInEasing)) +
+                fadeIn(tween(180)),
+            exit = slideOutVertically(targetOffsetY = { it }, animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                fadeOut(tween(160)),
+            modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(24.dp)) {
-                    Text(stringResource(R.string.drawer_pc_keyboard), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant)
-                }
-                // cn68：左半键盘 / 中间触摸板 / 右半键盘
-                // cn69 修正：这一排必须钉死高度。
-                // 原来只给触摸板写了 fillMaxHeight()，而这一排的高度没有任何上限，
-                // 于是触摸板顶到全屏那么高，把整排按键一起拉满 —— 键盘一弹就盖住整个屏幕
-                // （主人 2026-12-01：「键盘还是覆盖全屏」）。现在按「行高 × 行数 + 行间距」钉死。
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(rowHeight * maxRows + 3.dp * (maxRows - 1)),
-                ) {
-                    KeyColumn(
-                        rows = PC_KEY_ROWS_FULL, rowHeight = rowHeight, modifier = Modifier.weight(1f),
-                        mods = mods, shifted = shifted, capsOn = capsOn, firstKey = firstKey,
-                        onPress = ::press, onRelease = ::release, onImeToggle = onImeToggle,
-                    )
+            Box(
+                Modifier.fillMaxWidth()
+                    .graphicsLayer { alpha = PcKeyboardPrefs.opacity / 100f }
+                    .background(Color(0xE6101418), RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+                    .border(1.dp, pal.line2, RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+                    .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume(); waitForUpOrCancellation()?.consume() } }
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(24.dp)) {
+                        Text(stringResource(R.string.drawer_pc_keyboard), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant)
+                    }
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        // 左右最宽行 7.25u + 10u，再加 1.5u 中缝。
+                        val unit = ((maxWidth - 13 * 3.dp).coerceAtLeast(1.dp) / 17.25f).coerceAtLeast(8.dp)
+                        // 这一排按「行高 × 行数 + 行间距」钉死高度，防止内容把键盘拉满全屏。
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(rowHeight * maxRows + 3.dp * (maxRows - 1)),
+                        ) {
+                            KeyColumn(
+                                rows = PC_KEY_ROWS_SPLIT_LEFT, rowHeight = rowHeight, unit = unit,
+                                modifier = Modifier.wrapContentWidth(),
+                                mods = mods, shifted = shifted, capsOn = capsOn, firstKey = firstKey,
+                                onPress = ::press, onRelease = ::release, onImeToggle = onImeToggle,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            KeyColumn(
+                                rows = PC_KEY_ROWS_SPLIT_RIGHT, rowHeight = rowHeight, unit = unit,
+                                modifier = Modifier.wrapContentWidth(),
+                                horizontalAlignment = Alignment.End,
+                                mods = mods, shifted = shifted, capsOn = capsOn, firstKey = null,
+                                onPress = ::press, onRelease = ::release, onImeToggle = onImeToggle,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -150,7 +185,9 @@ fun PcKeyboard(
 private fun KeyColumn(
     rows: List<List<PcKey>>,
     rowHeight: androidx.compose.ui.unit.Dp,
+    unit: androidx.compose.ui.unit.Dp,
     modifier: Modifier,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     mods: MutableMap<Int, Int>,
     shifted: Boolean,
     capsOn: Boolean,
@@ -159,9 +196,9 @@ private fun KeyColumn(
     onRelease: (PcKey, Boolean) -> Unit,
     onImeToggle: () -> Unit,
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = horizontalAlignment) {
         rows.forEachIndexed { r, row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth().height(rowHeight)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.height(rowHeight)) {
                 row.forEachIndexed { i, keyItem ->
                     val state = mods[keyItem.code] ?: MOD_OFF
                     val lit = state != MOD_OFF || (keyItem.code == 58 && capsOn)
@@ -176,11 +213,12 @@ private fun KeyColumn(
                     key("${keyItem.code}_${r}_$i") {
                         KeyCap(
                             label = displayLabel,
-                            weight = keyItem.weight,
                             lit = lit,
                             locked = state == MOD_LOCKED,
                             isSpace = keyItem.code == KEY_SPACE,
-                            modifier = if (r == 0 && i == 0 && firstKey != null) Modifier.focusRequester(firstKey) else Modifier,
+                            modifier = Modifier.width(unit * keyItem.weight).let {
+                                if (r == 0 && i == 0 && firstKey != null) it.focusRequester(firstKey) else it
+                            },
                             onDown = { onPress(keyItem) },
                             onUp = { emitSpace -> onRelease(keyItem, emitSpace) },
                             onSwipe = if (keyItem.code == KEY_SPACE || keyItem.code == KEY_SPECIAL) onImeToggle else null,
@@ -192,57 +230,9 @@ private fun KeyColumn(
     }
 }
 
-/** cn68：中间触摸板 —— 滑动移鼠标、点击=左键 */
 @Composable
-private fun PcKeyboardTouchpad(
-    modifier: Modifier = Modifier,
-    onDelta: (Float, Float) -> Unit,
-    onClick: () -> Unit,
-) {
-    val pal = LocalPalette.current
-    var active by remember { mutableStateOf(false) }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .background(Color.White.copy(alpha = if (active) 0.14f else 0.06f), RoundedCornerShape(9.dp))
-            .border(1.dp, if (active) pal.signal.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f), RoundedCornerShape(9.dp))
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val downChange = awaitFirstDown(requireUnconsumed = false)
-                    downChange.consume()
-                    active = true
-                    var last = downChange.position
-                    var travel = 0f
-                    var dragging = false
-                    try {
-                        while (true) {
-                            val change = awaitPointerEvent().changes.firstOrNull { it.id == downChange.id } ?: break
-                            change.consume()
-                            if (!change.pressed) break
-                            val step = change.position - last
-                            last = change.position
-                            travel += step.getDistance()
-                            if (!dragging && travel > viewConfiguration.touchSlop) dragging = true
-                            if (dragging && (step.x != 0f || step.y != 0f)) onDelta(step.x, step.y)
-                        }
-                    } finally {
-                        active = false
-                        if (!dragging && travel <= viewConfiguration.touchSlop) onClick()
-                    }
-                }
-            },
-    ) {
-        Text(
-            stringResource(R.string.deck_surface_trackpad),
-            fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-            color = Color.White.copy(alpha = 0.35f),
-        )
-    }
-}
-
-@Composable
-private fun RowScope.KeyCap(
-    label: String, weight: Float, lit: Boolean, locked: Boolean,
+private fun KeyCap(
+    label: String, lit: Boolean, locked: Boolean,
     isSpace: Boolean = false,
     modifier: Modifier, onDown: () -> Unit, onUp: (emitSpace: Boolean) -> Unit,
     onSwipe: (() -> Unit)? = null,
@@ -261,7 +251,7 @@ private fun RowScope.KeyCap(
     )
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.weight(weight).fillMaxHeight()
+        modifier = modifier.fillMaxHeight()
             .background(fill, RoundedCornerShape(7.dp))
             .glideBorder(focused, RoundedCornerShape(7.dp), pal.signal, if (lit) pal.signal.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.12f))
             .pointerInput(onSwipe) {
