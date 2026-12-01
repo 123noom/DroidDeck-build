@@ -41,8 +41,12 @@ import com.droiddeck.launcher.stores.AchievementNotifications
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun AchievementNotificationOverlay() {
+internal fun AchievementNotificationOverlay(keyboardVisible: Boolean = false) {
     val unlock = AchievementNotifications.pending.firstOrNull()
+    // cn80：键盘显示时把它抬到键盘上方，别盖住键盘右下角。
+    val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    val keyboardLift = if (keyboardVisible) (screenHeightDp * (PcKeyboardPrefs.size / 100f)).dp
+        else 0.dp
     var visible by remember(unlock) { mutableStateOf(false) }
     LaunchedEffect(unlock) {
         if (unlock == null) return@LaunchedEffect
@@ -53,7 +57,7 @@ internal fun AchievementNotificationOverlay() {
         delay(Motion.ms(220).toLong())
         AchievementNotifications.dismiss(unlock)
     }
-    Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.BottomEnd) {
+    Box(Modifier.fillMaxSize().padding(20.dp).padding(bottom = keyboardLift), contentAlignment = Alignment.BottomEnd) {
         AnimatedVisibility(
             visible, enter = fadeIn(Motion.tw(220)) + slideInVertically(Motion.tw(300)) { it / 2 },
             exit = fadeOut(Motion.tw(180)) + slideOutVertically(Motion.tw(220)) { it / 3 },

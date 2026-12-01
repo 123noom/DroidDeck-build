@@ -550,6 +550,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     // 常驻 true 会导致桌面里鼠标不动、指针消失、手柄失效。
     // 主人 2026-12-01 定：内屏键盘常驻，但「隐藏」按钮有效 → 置 true 只隐藏键盘、桌面尺寸不动，划边缘可再叫出来。
     private var keyboardHiddenOnInner by mutableStateOf(false)
+    // cn80：记住上一次「内屏桌面」判定，只在真假翻转（折叠边界）时转移键盘状态，
+    // 普通 configuration 变化（字体/密度/分辨率）不动用户的选择。
+    private var lastDesktopInner: Boolean? = null
     private fun pcKeyboardResident(): Boolean = desktopInner() && !keyboardHiddenOnInner
     private fun pcKeyboardShown(): Boolean = pcKeyboardOpen || pcKeyboardResident()
     private var fieldKeyboardOnPrimary = false
@@ -1381,7 +1384,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                 LaunchedEffect(pcKeyboardOpen, achievementsOpen) {
                     if (pcKeyboardOpen || achievementsOpen) padMouse.reset()
                 }
-                if (pcKeyboardShown()) com.droiddeck.launcher.ui.PcKeyboard(
+                // cn80：加载阶段不画常驻键盘——它会盖住加载页底部（取消 / 报告问题），
+                // 而加载中本来也用不上键盘；加载结束后 pcKeyboardShown() 自然让它出现。
+                if (pcKeyboardShown() && !loading.visible) com.droiddeck.launcher.ui.PcKeyboard(
                     sendKey = { code, down -> if (CompositorHost.isStarted) sendGuestKey(code, down, 32) },
                     // cn76：内屏常驻时这两个按钮＝暂时隐藏（桌面尺寸不动，下方留空），划边缘可再叫出来
                     onAndroidKeyboard = { pcKeyboardOpen = false; if (desktopInner()) keyboardHiddenOnInner = true else togglePrimaryKeyboard() },
@@ -1409,7 +1414,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                 achievementsInFront?.takeIf { achievementsOpen }?.let { inFront ->
                     SessionAchievements(inFront.game, inFront.title, onClose = ::closeAchievements)
                 }
-                com.droiddeck.launcher.ui.AchievementNotificationOverlay()
+                com.droiddeck.launcher.ui.AchievementNotificationOverlay(
+                    keyboardVisible = pcKeyboardShown() && !loading.visible,
+                )
                 val autoResume = suspendPolicy == SessionPrefs.SUSPEND_AUTO || suspendPolicy == SessionPrefs.SUSPEND_NATIVE
                 LaunchedEffect(SessionState.manualPause, SessionState.suspended) {
                     if (!SessionState.manualPause && !SessionState.suspended) pauseAnimated = false
@@ -2250,12 +2257,40 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         cancelTouchGestures()
         applyFollowChoice()
         applyFollowOrientation(newConfig)
+        // cn80：折叠边界状态转移——外屏浮层键盘收回为内屏常驻（清 pcKeyboardOpen，
+        // 否则鼠标/手柄被模态标志禁掉）；内屏常驻键盘切到外屏时转成浮层（保持可见）。
+        val innerNow = SessionState.mode == SessionService.MODE_DESKTOP &&
+            newConfig.smallestScreenWidthDp >= com.droiddeck.launcher.session.SessionDisplay.UNFOLDED_MIN_DP
+        val innerWas = lastDesktopInner
+        if (innerWas != null && innerWas != innerNow) applyFoldKeyboardTransition(toInner = innerNow)
+        lastDesktopInner = innerNow
         // cn76：折叠/展开时重算键盘尺寸——PcKeyboard 里是 remember 只算一次，
         // 启动时若在外屏会算成 47%，展开后键盘就比桌面让出的 42% 高出 5%（重叠）。
         com.droiddeck.launcher.ui.PcKeyboardPrefs.load(this)
         applyNotchInset()
         applyUnfoldedControls()
         resizeOutputForWindow(surfaceW, surfaceH)
+    }
+
+    /**
+     * cn80：折叠边界（内屏桌面 ⇄ 外屏）才做的键盘状态转移。
+     * - 进入内屏：外屏的浮层键盘被「收编」成内屏常驻。必须把 pcKeyboardOpen 置 false，
+     *   它是「UI 占有输入」的模态标志，留 true 会让 padBridge/sessionOwnsInput/指针捕获全部失效
+     *   （现象：折回内屏后键盘看着还在，鼠标手柄却不动）。
+     * - 离开内屏：内屏常驻键盘若当时可见，就转成外屏浮层继续显示；只取消 42% padding。
+     *   keyboardHiddenOnInner 一并清掉，回内屏时按默认「常驻可见」处理。
+     */
+    private fun applyFoldKeyboardTransition(toInner: Boolean) {
+        if (toInner) {
+            pcKeyboardOpen = false
+            keyboardHiddenOnInner = false
+        } else {
+            val visibleOnInner = !keyboardHiddenOnInner
+            keyboardHiddenOnInner = false
+            if (visibleOnInner) pcKeyboardOpen = true else pcKeyboardOpen = false
+        }
+        updateOnScreenControls()
+        updatePointerCapture()
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -5222,6 +5257,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         super.onStart()
         if (runtimeRemovalBlocked) return
         started = true
+        // cn80：首次启动记下当前内外屏归属，之后只在翻转时做键盘状态转移
+        if (lastDesktopInner == null) lastDesktopInner = desktopInner()
         if (::hud.isInitialized) hud.setBackgrounded(false)
         refreshActivityDisplayId()
         displayManager.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))

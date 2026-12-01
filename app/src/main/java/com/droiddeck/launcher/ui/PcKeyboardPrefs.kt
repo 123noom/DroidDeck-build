@@ -18,7 +18,10 @@ internal object PcKeyboardPrefs {
     fun load(context: Context) {
         // cn76：内屏键盘常驻且只占 42%（桌面让出的高度），不跟随用户历史设置，
         // 否则默认 47% 会压到桌面上 5~7%。外屏仍用用户设置。
-        size = if (context.resources.configuration.smallestScreenWidthDp >=
+        // cn80：只有「桌面模式 + 展开态」才强制 42%，与 SessionActivity.desktopInner() 判定一致；
+        // 内屏玩 Steam/游戏时不让出 42% padding，键盘应保持用户设置的尺寸。
+        size = if (com.droiddeck.launcher.session.SessionState.mode == com.droiddeck.launcher.session.SessionService.MODE_DESKTOP &&
+            context.resources.configuration.smallestScreenWidthDp >=
             com.droiddeck.launcher.session.SessionDisplay.UNFOLDED_MIN_DP)
             42 else SessionPrefs.pcKeyboardSize(context)
         opacity = SessionPrefs.pcKeyboardOpacity(context)
