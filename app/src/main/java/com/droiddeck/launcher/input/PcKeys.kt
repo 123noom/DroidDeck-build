@@ -95,6 +95,52 @@ val PC_KEY_ROWS_RIGHT: List<List<PcKey>> = listOf(
     ),
 )
 
+// cn82：标准美国 ANSI 键盘（15u × 5 行），照抄电脑键盘，不再左右分体。
+// 只有两处按手机习惯调整：空格支持左右滑切中英文；Menu 键位换成「中」键。
+val PC_KEY_ROWS_FULL: List<List<PcKey>> = listOf(
+    // 行1：` 1 2 3 4 5 6 7 8 9 0 - = ⌫(2u)
+    listOf(
+        k("`", 41, 1f, "~"),
+        k("1", 2, 1f, "!"), k("2", 3, 1f, "@"), k("3", 4, 1f, "#"), k("4", 5, 1f, "$"),
+        k("5", 6, 1f, "%"), k("6", 7, 1f, "^"), k("7", 8, 1f, "&"), k("8", 9, 1f, "*"),
+        k("9", 10, 1f, "("), k("0", 11, 1f, ")"), k("-", 12, 1f, "_"), k("=", 13, 1f, "+"),
+        k(R.string.pckb_key_backspace, 14, 2f),
+    ),
+    // 行2：Tab(1.5u) q w e r t y u i o p [ ] \(1.5u)
+    listOf(
+        k(R.string.pckb_key_tab, 15, 1.5f),
+        k("q", 16), k("w", 17), k("e", 18), k("r", 19), k("t", 20),
+        k("y", 21), k("u", 22), k("i", 23), k("o", 24), k("p", 25),
+        k("[", 26, 1f, "{"), k("]", 27, 1f, "}"), k("\\", 43, 1.5f, "|"),
+    ),
+    // 行3：Caps(1.75u) a s d f g h j k l ; ' Enter(2.25u)
+    listOf(
+        k(R.string.pckb_key_caps, 58, 1.75f),
+        k("a", 30), k("s", 31), k("d", 32), k("f", 33), k("g", 34),
+        k("h", 35), k("j", 36), k("k", 37), k("l", 38),
+        k(";", 39, 1f, ":"), k("'", 40, 1f, "\""),
+        k(R.string.pckb_key_enter, 28, 2.25f),
+    ),
+    // 行4：Shift(2.25u) z x c v b n m , . / Shift(2.75u)
+    listOf(
+        k(R.string.pckb_key_shift, 42, 2.25f),
+        k("z", 44), k("x", 45), k("c", 46), k("v", 47), k("b", 48),
+        k("n", 49), k("m", 50), k(",", 51, 1f, "<"), k(".", 52, 1f, ">"), k("/", 53, 1f, "?"),
+        k(R.string.pckb_key_shift, 54, 2.75f),
+    ),
+    // 行5：Ctrl(1.25) Win(1.25) Alt(1.25) 空格(6.25) Alt(1.25) Win(1.25) 中(1.25) Ctrl(1.25)
+    listOf(
+        k(R.string.pckb_key_ctrl, 29, 1.25f),
+        k(R.string.pckb_key_super, 125, 1.25f),
+        k(R.string.pckb_key_alt, 56, 1.25f),
+        k(R.string.pckb_key_space, 57, 6.25f),
+        k(R.string.pckb_key_altgr, 100, 1.25f),
+        k(R.string.pckb_key_super, 126, 1.25f),
+        k("中", -1, 1.25f),      // -1 = 特殊键，切中英文，不发按键（与现有 KEY_SPECIAL 用法一致）
+        k(R.string.pckb_key_ctrl, 97, 1.25f),
+    ),
+)
+
 // Sticky modifiers are excluded: hiding a locked modifier would leave it pressed forever.
 val PC_KEY_HIDDEN_GROUPS: Map<String, Set<Int>> = mapOf(
     "function" to ((59..68).toSet() + setOf(1, 87, 88)),

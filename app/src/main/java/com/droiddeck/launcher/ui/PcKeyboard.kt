@@ -1,8 +1,7 @@
 package com.droiddeck.launcher.ui
 
 import com.droiddeck.launcher.R
-import com.droiddeck.launcher.input.PC_KEY_ROWS_LEFT
-import com.droiddeck.launcher.input.PC_KEY_ROWS_RIGHT
+import com.droiddeck.launcher.input.PC_KEY_ROWS_FULL
 import com.droiddeck.launcher.input.PC_MODIFIERS
 import com.droiddeck.launcher.input.PcKey
 import androidx.compose.ui.res.stringResource
@@ -117,7 +116,7 @@ fun PcKeyboard(
     remember { PcKeyboardPrefs.load(prefsContext) }
 
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        val maxRows = maxOf(PC_KEY_ROWS_LEFT.size, PC_KEY_ROWS_RIGHT.size)
+        val maxRows = PC_KEY_ROWS_FULL.size
         val rowHeight = ((maxHeight * (PcKeyboardPrefs.size / 100f) - 24.dp - 3.dp * maxRows - 10.dp) / maxRows)
             .coerceIn(22.dp, 64.dp)
         Box(
@@ -145,19 +144,10 @@ fun PcKeyboard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(rowHeight * maxRows + 3.dp * (maxRows - 1)),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     KeyColumn(
-                        rows = PC_KEY_ROWS_LEFT, rowHeight = rowHeight, modifier = Modifier.weight(1f),
+                        rows = PC_KEY_ROWS_FULL, rowHeight = rowHeight, modifier = Modifier.weight(1f),
                         mods = mods, shifted = shifted, capsOn = capsOn, firstKey = firstKey,
-                        onPress = ::press, onRelease = ::release, onImeToggle = onImeToggle,
-                    )
-                    // cn71：中间触摸板按主人要求取消（2026-12-01「键盘的触摸板取消，感觉好像没那么必要」）。
-                    // 左右两列各 weight(1f) 自动平分整个宽度。
-                    Spacer(Modifier.width(6.dp))
-                    KeyColumn(
-                        rows = PC_KEY_ROWS_RIGHT, rowHeight = rowHeight, modifier = Modifier.weight(1f),
-                        mods = mods, shifted = shifted, capsOn = capsOn, firstKey = null,
                         onPress = ::press, onRelease = ::release, onImeToggle = onImeToggle,
                     )
                 }
