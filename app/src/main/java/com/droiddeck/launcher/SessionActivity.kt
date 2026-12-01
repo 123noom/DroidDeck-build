@@ -1379,6 +1379,19 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                     // cn68：中间触摸板 → 相对移动鼠标（1.8 倍增益接近笔记本手感）
                     onPointerDelta = { dx, dy -> if (CompositorHost.isStarted) moveCapturedMouse(dx * TRACKPAD_GAIN, dy * TRACKPAD_GAIN) },
                     onPointerClick = { sendTrackpadClick() },
+                    onPointerScroll = { steps, horizontal ->
+                        if (CompositorHost.isStarted) sendSceneWheel(steps, horizontal)
+                    },
+                    onPointerRightClick = {
+                        if (CompositorHost.isStarted) {
+                            val rect = pointerSurfaceRect()
+                            val x = cursorPos.x.takeIf { it >= 0f } ?: rect?.centerX() ?: (outputView().width / 2f)
+                            val y = cursorPos.y.takeIf { it >= 0f } ?: rect?.centerY() ?: (outputView().height / 2f)
+                            pointerListener.onLongPress()
+                            pointerListener.onButton(PointerGestures.BTN_RIGHT, true, x, y)
+                            surfaceView.postDelayed({ pointerListener.onButton(PointerGestures.BTN_RIGHT, false, x, y) }, 50L)
+                        }
+                    },
                     // cn68：空格左右滑/中键 → 模拟 Ctrl+Space 切 fcitx 中英文
                     onImeToggle = {
                         if (CompositorHost.isStarted) {

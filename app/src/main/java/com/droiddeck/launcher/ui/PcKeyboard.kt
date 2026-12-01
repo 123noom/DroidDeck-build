@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.nativeKeyCode
@@ -78,6 +79,9 @@ private const val KEY_SPECIAL = -1
 private const val KEY_SPACE = 57
 private const val SPACE_LONG_PRESS_MS = 500L
 
+/** 按 density 2.25 估出的约 60dp 滚动步长；真机手感不对再调。 */
+private const val SCROLL_STEP_PX = 135f
+
 @Composable
 fun PcKeyboard(
     visible: Boolean,
@@ -85,6 +89,8 @@ fun PcKeyboard(
     onPointerDelta: (Float, Float) -> Unit = { _, _ -> },
     onPointerClick: () -> Unit = {},
     onImeToggle: () -> Unit = {},
+    onPointerScroll: (steps: Int, horizontal: Boolean) -> Unit = { _, _ -> },
+    onPointerRightClick: () -> Unit = {},
 ) {
     val pal = LocalPalette.current
     val colors = MaterialTheme.colorScheme
@@ -199,24 +205,66 @@ fun PcKeyboard(
                                             awaitEachGesture {
                                                 val down = awaitFirstDown(requireUnconsumed = false)
                                                 down.consume()
-                                                var moved = false
+                                                var maxPointers = 1
                                                 var totalMove = 0f
-                                                var last = down.position
+                                                var lastCentroid = down.position
+                                                var lastIds = setOf(down.id)
+                                                var accumX = 0f
+                                                var accumY = 0f
                                                 while (true) {
                                                     val event = awaitPointerEvent()
-                                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                                    if (change.pressed) {
-                                                        val delta = change.position - last
-                                                        totalMove += delta.getDistance()
-                                                        if (totalMove > viewConfiguration.touchSlop) moved = true
-                                                        onPointerDelta(delta.x, delta.y)
-                                                        last = change.position
-                                                        change.consume()
-                                                    } else {
-                                                        if (!moved) onPointerClick()
-                                                        change.consume()
+                                                    val pressed = event.changes.filter { it.pressed }
+                                                    maxPointers = maxOf(maxPointers, pressed.size)
+                                                    if (pressed.isEmpty()) {
+                                                        if (totalMove <= viewConfiguration.touchSlop) {
+                                                            when (maxPointers) {
+                                                                1 -> onPointerClick()
+                                                                2 -> onPointerRightClick()
+                                                            }
+                                                        }
+                                                        event.changes.forEach { it.consume() }
                                                         break
                                                     }
+                                                    val centroid = Offset(
+                                                        pressed.map { it.position.x }.average().toFloat(),
+                                                        pressed.map { it.position.y }.average().toFloat(),
+                                                    )
+                                                    val ids = pressed.map { it.id }.toSet()
+                                                    val delta = if (ids == lastIds) {
+                                                        centroid - lastCentroid
+                                                    } else {
+                                                        Offset.Zero
+                                                    }
+                                                    if (maxPointers <= 2) {
+                                                        totalMove += delta.getDistance()
+                                                        if (maxPointers == 1) {
+                                                            onPointerDelta(delta.x, delta.y)
+                                                        } else if (pressed.size == 2) {
+                                                            accumX += delta.x
+                                                            accumY += delta.y
+                                                            if (kotlin.math.abs(accumY) >= SCROLL_STEP_PX ||
+                                                                kotlin.math.abs(accumX) >= SCROLL_STEP_PX
+                                                            ) {
+                                                                if (kotlin.math.abs(accumY) >= kotlin.math.abs(accumX)) {
+                                                                    val n = (accumY / SCROLL_STEP_PX).toInt()
+                                                                    if (n != 0) {
+                                                                        // 手指上滑 dy 为负，-n 为正：内容向下滚。
+                                                                        onPointerScroll(-n, false)
+                                                                        accumY -= n * SCROLL_STEP_PX
+                                                                    }
+                                                                } else {
+                                                                    val n = (accumX / SCROLL_STEP_PX).toInt()
+                                                                    if (n != 0) {
+                                                                        onPointerScroll(-n, true)
+                                                                        accumX -= n * SCROLL_STEP_PX
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    lastCentroid = centroid
+                                                    lastIds = ids
+                                                    event.changes.forEach { it.consume() }
                                                 }
                                             }
                                         },
