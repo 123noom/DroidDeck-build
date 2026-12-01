@@ -984,26 +984,27 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         }.apply { addView(sessionOverlay) })
         // cn72：边缘手势提示层。不吃触摸，纯画图，盖在所有内容之上。
         // 放在 setContentView 之前是因为 root 还没 attach，加 View 不会触发多余布局。
-        val hint = com.droiddeck.launcher.ui.EdgeHintView(this).apply {
-            setHoldMsTotal(2000L)
-        }
+        val hint = com.droiddeck.launcher.ui.EdgeHintView(this)
         root.addView(hint, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT,
         ))
         edgeHint = hint
         setContentView(root)
-        // cn71：左右边缘各留 24dp，让「边缘往内划停 2 秒呼键盘」手势能拿到触摸。
+        // cn71：左右边缘留触摸区，让「边缘往内划呼键盘」手势能拿到触摸。
         // 不给安卓手势导航机型加这个排除区，从左/右边缘内划会被系统「返回」先抢走，事件根本到不了 App。
-        // （cn68 的底边手势已废弃，那条 48dp 底边排除区一并去掉）
+        // cn75：排除区从「整条边」缩成**中带**（上下各 15% 还给系统返回）——
+        // 原来整条边都排除，导致整个左/右边 60dp 里系统返回手势全废，主人上下滑返回时反而没反应。
         if (Build.VERSION.SDK_INT >= 29) {
             root.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
                 // cn71 修正：24dp 在三星机器上不够（事件被系统返回手势吞掉），放到 60dp。
                 // Android 对 systemGestureExclusionRects 的单边上限是 200dp，60dp 安全。
                 val w = (60 * resources.displayMetrics.density).toInt()
-                if (v.width > w * 2) v.systemGestureExclusionRects = listOf(
-                    android.graphics.Rect(0, 0, w, v.height),
-                    android.graphics.Rect(v.width - w, 0, v.width, v.height),
+                val top = (v.height * 0.15f).toInt()
+                val bottom = (v.height * 0.85f).toInt()
+                if (v.width > w * 2 && bottom > top) v.systemGestureExclusionRects = listOf(
+                    android.graphics.Rect(0, top, w, bottom),
+                    android.graphics.Rect(v.width - w, top, v.width, bottom),
                 )
             }
         }
@@ -2985,7 +2986,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (pipUi) return true
-        // cn71：左/右边缘往内划 + 停住约 2 秒 → 呼出/收起键盘（判定不是手势时事件原样重放）
+        // cn71：左/右边缘往内划 → 呼出/收起键盘（判定不是手势时事件原样重放）
+        // cn75：划够 32dp 立即触发，不再要求停住 2 秒
         if (sideEdgeSwipeArmed(event)) {
             val swipe = sideEdgeSwipe ?: run {
                 val d = resources.displayMetrics.density
@@ -2994,23 +2996,23 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                     // 返回手势区和「侧屏幕面板」都比标准安卓宽，24dp 落在系统手里。
                     // 判定区放大到 60dp：用户从最边边划进来，落点在 0~60dp 之间都算数。
                     stripPx = 60f * d,
-                    slidePx = 40f * d,     // 往内划 40dp 才算「确实划了」（跟着加宽）
-                    holdMs = 2000L,        // 主人 2026-12-01 选「停 2 秒，最不容易误触」
+                    // cn75：32dp 就够触发。原来 40dp 是为了配合「停 2 秒」，现在只靠距离，
+                    // 门槛低一点才不容易划不到；仍然远大于手指抖动幅度，不会误触。
+                    slidePx = 32f * d,
+                    // cn75：事件扣留上限 800ms，给「划得慢/犹豫」留兜底，超时按普通滑动重放。
+                    // （800 而非 700：32dp 走 700ms 需 <46dp/s，「犹豫着划」正好落在这速度，
+                    //  进度条走到一半就作废重放 = 又一次「划了没反应」。）
+                    maxHoldMs = 800L,
+                    // cn75：64dp 是纵向位移的绝对上限（原来是「容差」，现在是「超过一定失败」）。
+                    crossTolerancePx = 64f * d,
+                    // 纵向主导的下限 8dp（touchSlop 级别）：手指顺着边上下滑列表时立刻判失败、重放，
+                    // 不发涩。24dp 在 density 2.6 下是 63px，慢速滚（~300px/s）要 200ms 才够，手感发懒；
+                    // 收窄不会增加误判 —— 真往内划的手势 dy 本来就≈0。
+                    verticalFloorPx = 8f * d,
                     replay = { ev -> dispatchToChildren(ev) },
                     onTriggered = { togglePcKeyboard() },
-                    onProgress = { e, isReady, isArmed -> edgeHint?.onProgress(e, isReady, isArmed) },
+                    onProgress = { e, p, isArmed -> edgeHint?.onProgress(e, p, isArmed) },
                 ).also { sideEdgeSwipe = it }
-            }
-            // cn71 临时诊断日志：确认触摸事件到底有没有进到 App（三星边缘手势会吞事件）。
-            // 定位完这一版就删，别留在正式包里。
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                android.util.Log.i(
-                    "DDGE",
-                    "down x=${event.x.toInt()} y=${event.y.toInt()} w=${sessionRoot.width} " +
-                        "strip=${(60f * resources.displayMetrics.density).toInt()} " +
-                        "mode=${SessionState.mode} running=${SessionState.running} " +
-                        "kb=$pcKeyboardOpen loading=${loading.visible}",
-                )
             }
             if (swipe.onTouch(event, sessionRoot.width.toFloat()) ==
                 com.droiddeck.launcher.input.SideEdgeKeyboardSwipe.Result.HANDLED) return true
@@ -3033,6 +3035,12 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             SessionState.mode == SessionService.MODE_DESKTOP &&
             SessionState.running &&
             !loading.visible &&
+            // cn75：只接管**中带**（上下各 15% 是系统返回区，排除区也没盖住那里）。
+            // 不卡这层的话，排除区外起手的事件会既被系统返回吃掉、又被当成本手势，等于双击。
+            // 只卡**起手**（ACTION_DOWN）：手势已经开始后不再按 y 过滤，
+            // 否则手指划出带外就断流，扣留的 DOWN 会在 700ms 后被重放成一次幽灵触摸。
+            (event.actionMasked != MotionEvent.ACTION_DOWN ||
+                (event.y >= sessionRoot.height * 0.15f && event.y <= sessionRoot.height * 0.85f)) &&
             // 键盘已经开着时不拦：否则按最左/最右一列字母会被扣留到抬手才重放
             !pcKeyboardOpen
 
