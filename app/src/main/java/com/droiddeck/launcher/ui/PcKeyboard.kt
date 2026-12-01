@@ -137,8 +137,14 @@ fun PcKeyboard(
                     HeaderButton(stringResource(R.string.pckb_hide), onClose)
                 }
                 // cn68：左半键盘 / 中间触摸板 / 右半键盘
+                // cn69 修正：这一排必须钉死高度。
+                // 原来只给触摸板写了 fillMaxHeight()，而这一排的高度没有任何上限，
+                // 于是触摸板顶到全屏那么高，把整排按键一起拉满 —— 键盘一弹就盖住整个屏幕
+                // （主人 2026-12-01：「键盘还是覆盖全屏」）。现在按「行高 × 行数 + 行间距」钉死。
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(rowHeight * maxRows + 3.dp * (maxRows - 1)),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     KeyColumn(
