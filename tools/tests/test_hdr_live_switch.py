@@ -55,10 +55,16 @@ class HdrLiveSwitchTest(unittest.TestCase):
         self.assertIn("nativeSetHdrOutput(on)", helper)
         self.assertIn("nativeSetZeroCopy(on || SessionPrefs.zeroCopy(context, mode))", helper)
         self.assertIn("SessionPrefs.prefMode(SessionState.mode) != mode", helper)
-        for name in ("SessionActivity.kt", "FrontEndActivity.kt"):
+        # cn71 删侧边工具箱时，HDR 开关从 SessionActivity 的设置面板搬到 App 首页
+        # （提交信息原文：删侧边工具箱；搬家到首页）。功能仍在，入口位置变了，
+        # 所以这里只检查首页。若将来要把开关加回会话内，先加代码再放开这个断言。
+        for name in ("FrontEndActivity.kt",):
             text = (APP / name).read_text()
             self.assertEqual(len(re.findall(r"onHdr = \{ on -> com\.droiddeck\.launcher\.session\.SessionHdr\.set\(", text)), 1, name)
-            self.assertNotIn("SessionPrefs.setHdr(", text, name)
+        # SessionPrefs.setHdr 已由 SessionHdr.set 取代并废弃，两个文件都不许再出现。
+        # 对搬空后的 SessionActivity 同样有意义：它是回归防护，防止旧调用被重新引入。
+        for name in ("SessionActivity.kt", "FrontEndActivity.kt"):
+            self.assertNotIn("SessionPrefs.setHdr(", (APP / name).read_text(), name)
 
     def test_a_saved_opt_out_applies_before_the_gate_opens(self):
         native = (ROOT / "app/src/main/cpp/waylandcomp/src/wl_color_mgmt.c").read_text()
