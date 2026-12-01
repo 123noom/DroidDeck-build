@@ -986,7 +986,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         // （cn68 的底边手势已废弃，那条 48dp 底边排除区一并去掉）
         if (Build.VERSION.SDK_INT >= 29) {
             root.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-                val w = (24 * resources.displayMetrics.density).toInt()
+                // cn71 修正：24dp 在三星机器上不够（事件被系统返回手势吞掉），放到 60dp。
+                // Android 对 systemGestureExclusionRects 的单边上限是 200dp，60dp 安全。
+                val w = (60 * resources.displayMetrics.density).toInt()
                 if (v.width > w * 2) v.systemGestureExclusionRects = listOf(
                     android.graphics.Rect(0, 0, w, v.height),
                     android.graphics.Rect(v.width - w, 0, v.width, v.height),
@@ -2976,12 +2978,26 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             val swipe = sideEdgeSwipe ?: run {
                 val d = resources.displayMetrics.density
                 com.droiddeck.launcher.input.SideEdgeKeyboardSwipe(
-                    stripPx = 24f * d,     // 边缘条带：和排除区同宽，24dp
-                    slidePx = 28f * d,     // 往内划 28dp 才算「确实划了」
+                    // cn71 修正：原来是 24dp（和排除区同宽），三星机器上完全收不到事件 —— 三星的
+                    // 返回手势区和「侧屏幕面板」都比标准安卓宽，24dp 落在系统手里。
+                    // 判定区放大到 60dp：用户从最边边划进来，落点在 0~60dp 之间都算数。
+                    stripPx = 60f * d,
+                    slidePx = 40f * d,     // 往内划 40dp 才算「确实划了」（跟着加宽）
                     holdMs = 2000L,        // 主人 2026-12-01 选「停 2 秒，最不容易误触」
                     replay = { ev -> dispatchToChildren(ev) },
                     onTriggered = { togglePcKeyboard() },
                 ).also { sideEdgeSwipe = it }
+            }
+            // cn71 临时诊断日志：确认触摸事件到底有没有进到 App（三星边缘手势会吞事件）。
+            // 定位完这一版就删，别留在正式包里。
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                android.util.Log.i(
+                    "DDGE",
+                    "down x=${event.x.toInt()} y=${event.y.toInt()} w=${sessionRoot.width} " +
+                        "strip=${(60f * resources.displayMetrics.density).toInt()} " +
+                        "mode=${SessionState.mode} running=${SessionState.running} " +
+                        "kb=$pcKeyboardOpen loading=${loading.visible}",
+                )
             }
             if (swipe.onTouch(event, sessionRoot.width.toFloat()) ==
                 com.droiddeck.launcher.input.SideEdgeKeyboardSwipe.Result.HANDLED) return true
