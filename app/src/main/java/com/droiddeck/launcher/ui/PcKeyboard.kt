@@ -85,6 +85,14 @@ private const val SCROLL_STEP_PX = 135f
 /** 固定 120px（约 53dp @ density 2.25），作为明确的三指横向滑动距离。 */
 private const val THREE_FINGER_SWIPE_PX = 120f
 
+/**
+ * 触摸板抖动死区（单位：触摸屏物理像素）。
+ * 单帧位移小于此值视为手指没动，不发位移、也不更新 lastCentroid，
+ * 让位移自然累积到下一帧 —— 既滤掉静止抖动，又不吞慢速精细移动。
+ * 高密度屏（density≈2.25）上 1.0px ≈ 0.44dp，仅为噪声量级。
+ */
+private const val TRACKPAD_DEAD_ZONE_PX = 1.0f
+
 @Composable
 fun PcKeyboard(
     visible: Boolean,
@@ -244,7 +252,9 @@ fun PcKeyboard(
                                                     if (maxPointers <= 2) {
                                                         totalMove += delta.getDistance()
                                                         if (maxPointers == 1) {
-                                                            onPointerDelta(delta.x, delta.y)
+                                                            if (delta.getDistance() >= TRACKPAD_DEAD_ZONE_PX) {
+                                                                onPointerDelta(delta.x, delta.y)
+                                                            }
                                                         } else if (pressed.size == 2) {
                                                             accumX += delta.x
                                                             accumY += delta.y
@@ -274,7 +284,14 @@ fun PcKeyboard(
                                                             onSwitchWindow(accumX3 > 0f)
                                                         }
                                                     }
-                                                    lastCentroid = centroid
+                                                    // 单指时只有真正发出了位移才推进基准点，否则保留旧基准让位移累积
+                                                    // （多指路径一律推进，双指滚动 / 三指切窗依赖逐帧 delta）
+                                                    val advanceCentroid = if (maxPointers == 1) {
+                                                        delta.getDistance() >= TRACKPAD_DEAD_ZONE_PX
+                                                    } else {
+                                                        true
+                                                    }
+                                                    if (advanceCentroid) lastCentroid = centroid
                                                     lastIds = ids
                                                     event.changes.forEach { it.consume() }
                                                 }
