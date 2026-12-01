@@ -37,9 +37,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
+import androidx.compose.material.icons.filled.Backspace
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,6 +61,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -175,8 +180,10 @@ fun PcKeyboard(
                         Text(stringResource(R.string.drawer_pc_keyboard), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant)
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        // 左右最宽行 7.25u + 10u，再加 1.5u 中缝。
-                        val unit = ((maxWidth - 39.dp).coerceAtLeast(1.dp) / 17.25f).coerceAtLeast(8.dp)
+                        val gap = 3.dp
+                        val seam = (maxWidth * 0.06f).coerceIn(24.dp, 56.dp)
+                        val halfWidth = (maxWidth - seam) / 2
+                        val unit = ((halfWidth - gap * 4) / 5).coerceAtLeast(8.dp)
                         // 这一排按「行高 × 行数 + 行间距」钉死高度，防止内容把键盘拉满全屏。
                         val keyboardHeight = rowHeight * maxRows + 3.dp * (maxRows - 1)
                         val keyboardAlpha by animateFloatAsState(
@@ -188,20 +195,22 @@ fun PcKeyboard(
                             Row(Modifier.fillMaxSize().graphicsLayer { alpha = keyboardAlpha }) {
                                 KeyColumn(
                                     rows = PC_KEY_ROWS_SPLIT_LEFT, rowHeight = rowHeight, unit = unit,
-                                    modifier = Modifier.wrapContentWidth(),
+                                    modifier = Modifier.weight(1f),
                                     mods = mods, shifted = shifted, capsOn = capsOn, firstKey = firstKey,
                                     onPress = ::press, onRelease = ::release, onImeToggle = onImeToggle,
                                     onSpaceLongPress = { touchpadMode = true },
+                                    onShiftLongPress = { capsOn = !capsOn },
                                     onSpaceDrag = onPointerDelta,
                                 )
-                                Spacer(Modifier.weight(1f))
+                                Spacer(Modifier.width(seam))
                                 KeyColumn(
                                     rows = PC_KEY_ROWS_SPLIT_RIGHT, rowHeight = rowHeight, unit = unit,
-                                    modifier = Modifier.wrapContentWidth(),
-                                    horizontalAlignment = Alignment.End,
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.Start,
                                     mods = mods, shifted = shifted, capsOn = capsOn, firstKey = null,
                                     onPress = ::press, onRelease = ::release, onImeToggle = onImeToggle,
                                     onSpaceLongPress = { touchpadMode = true },
+                                    onShiftLongPress = { capsOn = !capsOn },
                                     onSpaceDrag = onPointerDelta,
                                 )
                             }
@@ -353,14 +362,19 @@ private fun KeyColumn(
     onRelease: (PcKey, Boolean) -> Unit,
     onImeToggle: () -> Unit,
     onSpaceLongPress: () -> Unit,
+    onShiftLongPress: () -> Unit,
     onSpaceDrag: ((Float, Float) -> Unit)? = null,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = horizontalAlignment) {
         rows.forEachIndexed { r, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.height(rowHeight)) {
                 row.forEachIndexed { i, keyItem ->
+                    if (keyItem.code == 0) {
+                        Spacer(Modifier.width(unit))
+                        return@forEachIndexed
+                    }
                     val state = mods[keyItem.code] ?: MOD_OFF
-                    val lit = state != MOD_OFF || (keyItem.code == 58 && capsOn)
+                    val lit = state != MOD_OFF || (keyItem.code == 58 && capsOn) || (keyItem.code == 42 && capsOn)
                     val displayLabel = when {
                         keyItem.code == KEY_SPECIAL -> keyItem.label
                         keyItem.code == KEY_SPACE -> stringResource(R.string.pckb_key_space)
@@ -369,9 +383,16 @@ private fun KeyColumn(
                         keyItem.label.length == 1 && keyItem.label[0].isLetter() && (shifted xor capsOn) -> keyItem.label.uppercase()
                         else -> keyItem.label
                     }
+                    val icon = when (keyItem.code) {
+                        14 -> Icons.Filled.Backspace
+                        28 -> Icons.AutoMirrored.Filled.KeyboardReturn
+                        else -> null
+                    }
                     key("${keyItem.code}_${r}_$i") {
                         KeyCap(
                             label = displayLabel,
+                            icon = icon,
+                            cornerLabel = if (r in 1..3) keyItem.shifted else null,
                             lit = lit,
                             locked = state == MOD_LOCKED,
                             isSpace = keyItem.code == KEY_SPACE,
@@ -381,7 +402,11 @@ private fun KeyColumn(
                             onDown = { onPress(keyItem) },
                             onUp = { emitSpace -> onRelease(keyItem, emitSpace) },
                             onSwipe = if (keyItem.code == KEY_SPACE || keyItem.code == KEY_SPECIAL) onImeToggle else null,
-                            onLongPress = if (keyItem.code == KEY_SPACE) onSpaceLongPress else null,
+                            onLongPress = when (keyItem.code) {
+                                KEY_SPACE -> onSpaceLongPress
+                                42 -> onShiftLongPress
+                                else -> null
+                            },
                             onPointerDrag = if (keyItem.code == KEY_SPACE) onSpaceDrag else null,
                         )
                     }
@@ -393,7 +418,7 @@ private fun KeyColumn(
 
 @Composable
 private fun KeyCap(
-    label: String, lit: Boolean, locked: Boolean,
+    label: String, icon: ImageVector?, cornerLabel: String?, lit: Boolean, locked: Boolean,
     isSpace: Boolean = false,
     modifier: Modifier, onDown: () -> Unit, onUp: (emitSpace: Boolean) -> Unit,
     onSwipe: (() -> Unit)? = null,
@@ -485,9 +510,22 @@ private fun KeyCap(
             }
             .focusable(interactionSource = src),
     ) {
-        Text(
-            label, fontSize = if (label.length > 2) 11.sp else 15.sp, fontWeight = FontWeight.SemiBold,
-            color = Color.White, textAlign = TextAlign.Center, maxLines = 1,
-        )
+        if (icon != null) {
+            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(18.dp))
+        } else {
+            Text(
+                label, fontSize = if (label.length > 2) 11.sp else 15.sp, fontWeight = FontWeight.SemiBold,
+                color = Color.White, textAlign = TextAlign.Center, maxLines = 1,
+            )
+        }
+        if (cornerLabel != null) {
+            Text(
+                cornerLabel,
+                modifier = Modifier.align(Alignment.TopEnd).padding(2.dp),
+                fontSize = 9.sp,
+                color = Color(0xFF9AA0A6),
+                maxLines = 1,
+            )
+        }
     }
 }

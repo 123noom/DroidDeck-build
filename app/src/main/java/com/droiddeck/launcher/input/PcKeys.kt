@@ -97,21 +97,50 @@ val PC_KEY_ROWS_FULL: List<List<PcKey>> = listOf(
     ),
 )
 
-// cn84：按完整 ANSI 表切出左右拇指区；第 5 行的空格拆成两个 2.4u 键。
+// cn85：左右各 5 列、每格 1u；右半短行末格用 code 0 作不可点击的空白占位。
 val PC_KEY_ROWS_SPLIT_LEFT: List<List<PcKey>> = listOf(
-    PC_KEY_ROWS_FULL[0].take(5),
-    PC_KEY_ROWS_FULL[1].take(6),
-    PC_KEY_ROWS_FULL[2].take(6),
-    PC_KEY_ROWS_FULL[3].take(6),
-    PC_KEY_ROWS_FULL[4].take(3) + PC_KEY_ROWS_FULL[4][3].copy(weight = 2.4f),
+    listOf(
+        k("1", 2, shifted = "!"), k("2", 3, shifted = "@"), k("3", 4, shifted = "#"),
+        k("4", 5, shifted = "$"), k("5", 6, shifted = "%"),
+    ),
+    listOf(
+        k("q", 16, shifted = "?"), k("w", 17, shifted = "!"), k("e", 18, shifted = "`"),
+        k("r", 19, shifted = "....."), k("t", 20, shifted = "@"),
+    ),
+    listOf(
+        k("a", 30, shifted = "\""), k("s", 31, shifted = "\""), k("d", 32, shifted = "("),
+        k("f", 33, shifted = ")"), k("g", 34, shifted = "*"),
+    ),
+    listOf(
+        k("'", 40), k("z", 44, shifted = "_"), k("x", 45, shifted = "="),
+        k("c", 46, shifted = "/"), k("v", 47, shifted = "."),
+    ),
+    listOf(
+        k(R.string.pckb_key_esc, 1), k(R.string.pckb_key_tab, 15), k(R.string.pckb_key_ctrl, 29),
+        k(R.string.pckb_key_shift, 42), k(R.string.pckb_key_space, 57),
+    ),
 )
 
 val PC_KEY_ROWS_SPLIT_RIGHT: List<List<PcKey>> = listOf(
-    PC_KEY_ROWS_FULL[0].drop(5),
-    PC_KEY_ROWS_FULL[1].drop(6),
-    PC_KEY_ROWS_FULL[2].drop(6),
-    PC_KEY_ROWS_FULL[3].drop(6),
-    listOf(PC_KEY_ROWS_FULL[4][3].copy(weight = 2.4f)) + PC_KEY_ROWS_FULL[4].drop(4),
+    listOf(
+        k("6", 7, shifted = "^"), k("7", 8, shifted = "&"), k("8", 9, shifted = "*"),
+        k("9", 10, shifted = "("), k("0", 11, shifted = ")"),
+    ),
+    listOf(
+        k("y", 21, shifted = ":"), k("u", 22, shifted = ";"), k("i", 23, shifted = "&"),
+        k("o", 24, shifted = "^"), k("p", 25, shifted = "~"),
+    ),
+    listOf(
+        k("h", 35, shifted = "#"), k("j", 36, shifted = "%"), k("k", 37, shifted = "+"),
+        k("l", 38, shifted = "-"), k("", 0),
+    ),
+    listOf(
+        k("b", 48, shifted = "¥"), k("n", 49, shifted = "$"), k("m", 50, shifted = "₩"),
+        k(R.string.pckb_key_backspace, 14), k("", 0),
+    ),
+    listOf(
+        k(R.string.pckb_key_alt, 56), k("中文", -1), k("。", 52), k(R.string.pckb_key_enter, 28), k("", 0),
+    ),
 )
 
 // Sticky modifiers are excluded: hiding a locked modifier would leave it pressed forever.
