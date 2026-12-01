@@ -57,7 +57,7 @@ fi
 
 # 3) fcitx5 输入法（可选，默认不开）
 # 默认用 DroidDeck 自己的安卓键盘桥打中文；fcitx5 和它会抢输入，
-# 真要切到 fcitx5：在 /root/.config/droiddeck-custom.sh 写 export DD_USE_FCITX=1
+# 真要切 KWin 输入法：在 /root/.config/droiddeck-custom.sh 写 export DD_IME=fcitx5
 if [ "${DD_USE_FCITX:-1}" = 1 ]; then
   mkdir -p /root/.config/autostart
   cat > /root/.config/autostart/org.fcitx.Fcitx5.desktop <<'EOF'

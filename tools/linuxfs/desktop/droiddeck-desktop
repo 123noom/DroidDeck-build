@@ -260,8 +260,9 @@ if [ "${DD_USE_ANDROID_IME:-0}" = 1 ]; then
 elif [ "${DD_IME:-plasma}" = maliit ] && [ -f "$MALIIT_DESKTOP" ]; then
   kwriteconfig6 --file kwinrc --group Wayland --key InputMethod "$MALIIT_DESKTOP"
   echo "== droiddeck-desktop: 输入法 = maliit（Qt5，proot 下会反复重连崩溃，仅供对比）"
-elif [ "${DD_IME:-plasma}" != fcitx5 ] && [ -f "$PLASMA_KB_DESKTOP" ]; then
-  # cn66 默认：KDE 原生 plasma-keyboard（纯 Qt6，与 kwin 同代，避开 Qt5 在 proot 的重连 bug）
+elif [ "${DD_IME:-fcitx5}" != fcitx5 ] && [ -f "$PLASMA_KB_DESKTOP" ]; then
+  # 非默认分支：KDE 原生 plasma-keyboard（纯 Qt6，与 kwin 同代，避开 Qt5 在 proot 的重连 bug）
+  # 仅在显式设 DD_IME=plasma 或其他非 fcitx5 值时走到这里（手动回退用）
   kwriteconfig6 --file kwinrc --group Wayland --key InputMethod "$PLASMA_KB_DESKTOP"
   kwriteconfig6 --file kwinrc --group Wayland --key VirtualKeyboardEnabled true
   # kwin 启动时 m_enabled 默认 false，plasmashell 又认为不支持原生输入法(protocol: 0)不会去开。
