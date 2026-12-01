@@ -330,15 +330,12 @@ private fun MaintenanceDock(ctx: android.content.Context, a: FrontEndActions) {
     }
 }
 
-/** 从 Compose 的 Context 往上找到 Activity（「回到后台」要用 moveTaskToBack）。 */
-private fun android.content.Context.findActivity(): android.app.Activity? {
-    var c: android.content.Context? = this
-    while (c is android.content.ContextWrapper) {
-        if (c is android.app.Activity) return c
-        c = c.baseContext
-    }
-    return null
-}
+/**
+ * cn71：「回到后台」直接用 AndroidAppsPage.kt:168 里已有的 `internal fun Context.findActivity()`，
+ * 这里不再重复定义 —— 同一个包内签名相同的扩展函数会报 Conflicting overloads
+ * （CI 报 DesktopPage.kt:334）。
+ */
+
 
 @Composable
 private fun DesktopDock(

@@ -36,7 +36,7 @@ internal class GlassesPhoneActions(
     val controllers: String?,
     val onNextControllers: (() -> Unit)?,
     val onKeyboard: () -> Unit,
-    val onSessionMenu: () -> Unit,
+    val onSessionMenu: (() -> Unit)?,
     val onStopSteamVr: (() -> Unit)?,
     val brightness: Int,
     val brightnessMax: Int,
@@ -62,7 +62,7 @@ internal fun GlassesPhonePanel(model: String, status: String?, a: GlassesPhoneAc
                     PanelButton(stringResource(R.string.glasses_phone_controllers, it), "phone-controllers", next) } }
                 a.onSwitchSticks?.let { PanelButton(stringResource(R.string.glasses_phone_switch_sticks), "phone-switch-sticks", it) }
                 PanelButton(stringResource(R.string.glasses_phone_keyboard), "phone-keyboard", a.onKeyboard)
-                PanelButton(stringResource(R.string.glasses_phone_session_menu), "phone-session-menu", a.onSessionMenu)
+                a.onSessionMenu?.let { PanelButton(stringResource(R.string.glasses_phone_session_menu), "phone-session-menu", it) }
                 a.onStopSteamVr?.let { PanelButton(stringResource(R.string.glasses_phone_stop_steamvr), "phone-stop-steamvr", it) }
             }
             val setBrightness = a.onBrightness
