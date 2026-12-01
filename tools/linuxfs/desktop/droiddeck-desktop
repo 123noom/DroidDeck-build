@@ -351,7 +351,10 @@ if [ "$(cat /usr/share/droiddeck/kwin-compositor 2>/dev/null)" = opengl ]; then
     done
   fi
   mkdir -p /run/droiddeck/kwin
-  printf '#!/bin/sh\nGALLIUM_THREAD=0 KWIN_IM_SHOW_ALWAYS=1 exec /usr/bin/kwin_wayland "$@"\n' > /run/droiddeck/kwin/kwin_wayland
+  # cn68 撤回 KWIN_IM_SHOW_ALWAYS=1：它让 kwin「只要有输入焦点就弹 Linux 键盘」，
+  # 结果和 App 层自绘键盘叠在一起，整个屏幕被两层键盘占满（主人 2026-12-01 反馈）。
+  # 现在键盘统一由 App 层画（中间带触摸板那种），Linux 侧不再自动弹。
+  printf '#!/bin/sh\nGALLIUM_THREAD=0 exec /usr/bin/kwin_wayland "$@"\n' > /run/droiddeck/kwin/kwin_wayland
   chmod 755 /run/droiddeck/kwin/kwin_wayland
   export PATH=/run/droiddeck/kwin:$PATH
 fi
