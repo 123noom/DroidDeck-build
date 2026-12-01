@@ -193,59 +193,63 @@ fun PcKeyboard(
                                 exit = fadeOut(tween(120)),
                                 modifier = Modifier.fillMaxSize(),
                             ) {
-                                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Box(Modifier.fillMaxSize()) {
                                     Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.weight(1f).fillMaxWidth()
-                                            .background(Color.White.copy(alpha = 0.04f), RoundedCornerShape(8.dp))
-                                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
-                                            .pointerInput(Unit) {
-                                                awaitEachGesture {
-                                                    val down = awaitFirstDown(requireUnconsumed = false)
-                                                    down.consume()
-                                                    var moved = false
-                                                    var totalMove = 0f
-                                                    var last = down.position
-                                                    while (true) {
-                                                        val event = awaitPointerEvent()
-                                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                                        if (change.pressed) {
-                                                            val delta = change.position - last
-                                                            totalMove += delta.getDistance()
-                                                            if (totalMove > viewConfiguration.touchSlop) moved = true
-                                                            onPointerDelta(delta.x, delta.y)
-                                                            last = change.position
-                                                            change.consume()
-                                                        } else {
-                                                            if (!moved) onPointerClick()
-                                                            change.consume()
-                                                            break
-                                                        }
+                                        Modifier.fillMaxSize().pointerInput(Unit) {
+                                            awaitEachGesture {
+                                                val down = awaitFirstDown(requireUnconsumed = false)
+                                                down.consume()
+                                                var moved = false
+                                                var totalMove = 0f
+                                                var last = down.position
+                                                while (true) {
+                                                    val event = awaitPointerEvent()
+                                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (change.pressed) {
+                                                        val delta = change.position - last
+                                                        totalMove += delta.getDistance()
+                                                        if (totalMove > viewConfiguration.touchSlop) moved = true
+                                                        onPointerDelta(delta.x, delta.y)
+                                                        last = change.position
+                                                        change.consume()
+                                                    } else {
+                                                        if (!moved) onPointerClick()
+                                                        change.consume()
+                                                        break
                                                     }
                                                 }
-                                            },
-                                    ) {
-                                        Text(
-                                            stringResource(R.string.mode_touch_touchpad),
-                                            fontSize = 13.sp,
-                                            color = Color.White.copy(alpha = 0.22f),
-                                        )
-                                    }
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.fillMaxWidth().height(rowHeight)
-                                            .clickable { touchpadMode = false }
-                                            .background(Color(0xFF232A38), RoundedCornerShape(7.dp))
-                                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(7.dp)),
-                                    ) {
-                                        Text(
-                                            "${stringResource(R.string.pckb_key_space)} · ← ${stringResource(R.string.drawer_keyboard)}",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color.White,
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 1,
-                                        )
+                                            }
+                                        },
+                                    )
+                                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.weight(1f).fillMaxWidth()
+                                                .background(Color.White.copy(alpha = 0.04f), RoundedCornerShape(8.dp))
+                                                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp)),
+                                        ) {
+                                            Text(
+                                                stringResource(R.string.mode_touch_touchpad),
+                                                fontSize = 13.sp,
+                                                color = Color.White.copy(alpha = 0.22f),
+                                            )
+                                        }
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.fillMaxWidth().height(rowHeight)
+                                                .clickable { touchpadMode = false }
+                                                .background(Color(0xFF232A38), RoundedCornerShape(7.dp))
+                                                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(7.dp)),
+                                        ) {
+                                            Text(
+                                                "${stringResource(R.string.pckb_key_space)} · ← ${stringResource(R.string.drawer_keyboard)}",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color.White,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                            )
+                                        }
                                     }
                                 }
                             }
