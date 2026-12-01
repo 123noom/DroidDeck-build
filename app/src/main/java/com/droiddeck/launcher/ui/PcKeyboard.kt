@@ -168,7 +168,7 @@ fun PcKeyboard(
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         // 左右最宽行 7.25u + 10u，再加 1.5u 中缝。
-                        val unit = ((maxWidth - 13 * 3.dp).coerceAtLeast(1.dp) / 17.25f).coerceAtLeast(8.dp)
+                        val unit = ((maxWidth - 39.dp).coerceAtLeast(1.dp) / 17.25f).coerceAtLeast(8.dp)
                         // 这一排按「行高 × 行数 + 行间距」钉死高度，防止内容把键盘拉满全屏。
                         val keyboardHeight = rowHeight * maxRows + 3.dp * (maxRows - 1)
                         val keyboardAlpha by animateFloatAsState(
@@ -197,7 +197,7 @@ fun PcKeyboard(
                                     onSpaceDrag = onPointerDelta,
                                 )
                             }
-                            AnimatedVisibility(
+                            androidx.compose.animation.AnimatedVisibility(
                                 visible = touchpadMode,
                                 enter = fadeIn(tween(140)),
                                 exit = fadeOut(tween(120)),
