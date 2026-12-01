@@ -11,6 +11,7 @@ import android.view.KeyEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,6 +19,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -65,6 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val MOD_OFF = 0
 private const val MOD_ONCE = 1
@@ -73,6 +76,7 @@ private const val MOD_LOCKED = 2
 /** code -1 = 特殊键（不发按键，只触发 App 动作，如切中英文） */
 private const val KEY_SPECIAL = -1
 private const val KEY_SPACE = 57
+private const val SPACE_LONG_PRESS_MS = 500L
 
 @Composable
 fun PcKeyboard(
@@ -86,6 +90,7 @@ fun PcKeyboard(
     val colors = MaterialTheme.colorScheme
     val mods = remember { mutableStateMapOf<Int, Int>() }
     var capsOn by remember { mutableStateOf(false) }
+    var touchpadMode by remember { mutableStateOf(false) }
     val firstKey = remember { FocusRequester() }
     val shifted = (mods[42] ?: MOD_OFF) != MOD_OFF || (mods[54] ?: MOD_OFF) != MOD_OFF
 
@@ -122,6 +127,7 @@ fun PcKeyboard(
         }
     }
     LaunchedEffect(visible) { if (visible) runCatching { firstKey.requestFocus() } }
+    LaunchedEffect(visible) { if (!visible) touchpadMode = false }
 
     val prefsContext = LocalContext.current
     remember { PcKeyboardPrefs.load(prefsContext) }
@@ -154,25 +160,95 @@ fun PcKeyboard(
                         // 左右最宽行 7.25u + 10u，再加 1.5u 中缝。
                         val unit = ((maxWidth - 13 * 3.dp).coerceAtLeast(1.dp) / 17.25f).coerceAtLeast(8.dp)
                         // 这一排按「行高 × 行数 + 行间距」钉死高度，防止内容把键盘拉满全屏。
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(rowHeight * maxRows + 3.dp * (maxRows - 1)),
-                        ) {
-                            KeyColumn(
-                                rows = PC_KEY_ROWS_SPLIT_LEFT, rowHeight = rowHeight, unit = unit,
-                                modifier = Modifier.wrapContentWidth(),
-                                mods = mods, shifted = shifted, capsOn = capsOn, firstKey = firstKey,
-                                onPress = ::press, onRelease = ::release, onImeToggle = onImeToggle,
-                            )
-                            Spacer(Modifier.weight(1f))
-                            KeyColumn(
-                                rows = PC_KEY_ROWS_SPLIT_RIGHT, rowHeight = rowHeight, unit = unit,
-                                modifier = Modifier.wrapContentWidth(),
-                                horizontalAlignment = Alignment.End,
-                                mods = mods, shifted = shifted, capsOn = capsOn, firstKey = null,
-                                onPress = ::press, onRelease = ::release, onImeToggle = onImeToggle,
-                            )
+                        val keyboardHeight = rowHeight * maxRows + 3.dp * (maxRows - 1)
+                        val keyboardAlpha by animateFloatAsState(
+                            targetValue = if (touchpadMode) 0f else 1f,
+                            animationSpec = tween(120),
+                            label = "kbAlpha",
+                        )
+                        Box(Modifier.fillMaxWidth().height(keyboardHeight)) {
+                            Row(Modifier.fillMaxSize().graphicsLayer { alpha = keyboardAlpha }) {
+                                KeyColumn(
+                                    rows = PC_KEY_ROWS_SPLIT_LEFT, rowHeight = rowHeight, unit = unit,
+                                    modifier = Modifier.wrapContentWidth(),
+                                    mods = mods, shifted = shifted, capsOn = capsOn, firstKey = firstKey,
+                                    onPress = ::press, onRelease = ::release, onImeToggle = onImeToggle,
+                                    onSpaceLongPress = { touchpadMode = true },
+                                    onSpaceDrag = onPointerDelta,
+                                )
+                                Spacer(Modifier.weight(1f))
+                                KeyColumn(
+                                    rows = PC_KEY_ROWS_SPLIT_RIGHT, rowHeight = rowHeight, unit = unit,
+                                    modifier = Modifier.wrapContentWidth(),
+                                    horizontalAlignment = Alignment.End,
+                                    mods = mods, shifted = shifted, capsOn = capsOn, firstKey = null,
+                                    onPress = ::press, onRelease = ::release, onImeToggle = onImeToggle,
+                                    onSpaceLongPress = { touchpadMode = true },
+                                    onSpaceDrag = onPointerDelta,
+                                )
+                            }
+                            AnimatedVisibility(
+                                visible = touchpadMode,
+                                enter = fadeIn(tween(140)),
+                                exit = fadeOut(tween(120)),
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.weight(1f).fillMaxWidth()
+                                            .background(Color.White.copy(alpha = 0.04f), RoundedCornerShape(8.dp))
+                                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
+                                            .pointerInput(Unit) {
+                                                awaitEachGesture {
+                                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                                    down.consume()
+                                                    var moved = false
+                                                    var totalMove = 0f
+                                                    var last = down.position
+                                                    while (true) {
+                                                        val event = awaitPointerEvent()
+                                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                        if (change.pressed) {
+                                                            val delta = change.position - last
+                                                            totalMove += delta.getDistance()
+                                                            if (totalMove > viewConfiguration.touchSlop) moved = true
+                                                            onPointerDelta(delta.x, delta.y)
+                                                            last = change.position
+                                                            change.consume()
+                                                        } else {
+                                                            if (!moved) onPointerClick()
+                                                            change.consume()
+                                                            break
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.mode_touch_touchpad),
+                                            fontSize = 13.sp,
+                                            color = Color.White.copy(alpha = 0.22f),
+                                        )
+                                    }
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.fillMaxWidth().height(rowHeight)
+                                            .clickable { touchpadMode = false }
+                                            .background(Color(0xFF232A38), RoundedCornerShape(7.dp))
+                                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(7.dp)),
+                                    ) {
+                                        Text(
+                                            "${stringResource(R.string.pckb_key_space)} · ← ${stringResource(R.string.drawer_keyboard)}",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -195,6 +271,8 @@ private fun KeyColumn(
     onPress: (PcKey) -> Unit,
     onRelease: (PcKey, Boolean) -> Unit,
     onImeToggle: () -> Unit,
+    onSpaceLongPress: () -> Unit,
+    onSpaceDrag: ((Float, Float) -> Unit)? = null,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = horizontalAlignment) {
         rows.forEachIndexed { r, row ->
@@ -222,6 +300,8 @@ private fun KeyColumn(
                             onDown = { onPress(keyItem) },
                             onUp = { emitSpace -> onRelease(keyItem, emitSpace) },
                             onSwipe = if (keyItem.code == KEY_SPACE || keyItem.code == KEY_SPECIAL) onImeToggle else null,
+                            onLongPress = if (keyItem.code == KEY_SPACE) onSpaceLongPress else null,
+                            onPointerDrag = if (keyItem.code == KEY_SPACE) onSpaceDrag else null,
                         )
                     }
                 }
@@ -236,6 +316,8 @@ private fun KeyCap(
     isSpace: Boolean = false,
     modifier: Modifier, onDown: () -> Unit, onUp: (emitSpace: Boolean) -> Unit,
     onSwipe: (() -> Unit)? = null,
+    onLongPress: (() -> Unit)? = null,
+    onPointerDrag: ((Float, Float) -> Unit)? = null,
 ) {
     val pal = LocalPalette.current
     val src = remember { MutableInteractionSource() }
@@ -254,30 +336,60 @@ private fun KeyCap(
         modifier = modifier.fillMaxHeight()
             .background(fill, RoundedCornerShape(7.dp))
             .glideBorder(focused, RoundedCornerShape(7.dp), pal.signal, if (lit) pal.signal.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.12f))
-            .pointerInput(onSwipe) {
+            .pointerInput(onSwipe, onLongPress) {
                 awaitEachGesture {
                     val downChange = awaitFirstDown()
                     downChange.consume()
                     down = true; onDown()
+                    var lastPosition = downChange.position
                     var lastX = downChange.position.x
                     var swipeFired = false
+                    var longPressFired = false
+                    var longPressWindowOpen = onLongPress != null
+                    var maxDisplacement = 0f
+                    var lastEventTime = downChange.uptimeMillis
                     try {
                         while (true) {
-                            val change = awaitPointerEvent().changes.firstOrNull { it.id == downChange.id } ?: break
+                            val event = if (longPressWindowOpen && !swipeFired) {
+                                val elapsed = lastEventTime - downChange.uptimeMillis
+                                val remaining = (SPACE_LONG_PRESS_MS - elapsed).coerceAtLeast(1L)
+                                withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                            } else {
+                                awaitPointerEvent()
+                            }
+                            if (event == null) {
+                                if (maxDisplacement < viewConfiguration.touchSlop) {
+                                    longPressFired = true
+                                    longPressWindowOpen = false
+                                    downChange.consume()
+                                    onLongPress?.invoke()
+                                    continue
+                                }
+                                longPressWindowOpen = false
+                                continue
+                            }
+                            val change = event.changes.firstOrNull { it.id == downChange.id } ?: break
                             change.consume()
                             if (!change.pressed) break
+                            if (longPressFired) {
+                                val d = change.position - lastPosition
+                                onPointerDrag?.invoke(d.x, d.y)
+                            }
+                            lastPosition = change.position
+                            lastEventTime = change.uptimeMillis
+                            maxDisplacement = maxOf(maxDisplacement, (lastPosition - downChange.position).getDistance())
                             if (onSwipe != null) {
                                 val dx = change.position.x - lastX
                                 lastX = change.position.x
                                 // cn68：横向滑超过 2 倍触摸阈值 → 切中英文（纵向不动，避免误触）
-                                if (!swipeFired && kotlin.math.abs(dx) > viewConfiguration.touchSlop * 2) {
+                                if (!swipeFired && !longPressFired && kotlin.math.abs(dx) > viewConfiguration.touchSlop * 2) {
                                     swipeFired = true
                                     onSwipe.invoke()
                                 }
                             }
                         }
                     } finally {
-                        down = false; onUp(!swipeFired)
+                        down = false; onUp(!swipeFired && !longPressFired)
                     }
                 }
             }
