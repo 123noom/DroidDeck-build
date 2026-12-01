@@ -858,6 +858,15 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                 else super.onResolvePointerIcon(event, pointerIndex)
         }
         sessionRoot = root
+        // cn79：顶层壳。键盘所在的 Compose overlay 层必须挂在 shell 上而不是 root 上——
+        // applyNotchInset() 会给 sessionRoot 加 paddingBottom=42%（键盘常驻时），
+        // 挂在 root 里的子 View 可用高度只剩 58%，键盘 fillMaxSize+BottomCenter 就贴到 58% 的下沿、
+        // 与桌面重叠。shell 不设 padding，overlay 层永远是全屏高，键盘才会落在下方 42% 的空白带。
+        val shell = FrameLayout(this)
+        shell.addView(root, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT,
+        ))
         window.decorView.setOnApplyWindowInsetsListener { view, insets ->
             applyNotchInset(insets)
             view.onApplyWindowInsets(insets)
@@ -997,19 +1006,30 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(it))
         }
         sessionOverlay = createSessionOverlay()
-        root.addView(object : FrameLayout(this) {
+        // cn79：overlay 层与 root 同级挂到 shell，永远全屏高，不受 sessionRoot 的 paddingBottom(42%) 影响。
+        // PcKeyboard 的 BoxWithConstraints(fillMaxSize, BottomCenter) 因此拿到 1968 的高度，
+        // 键盘自身高度 = 42% × 1968 = 826，正好贴在屏幕底部那块空白带，与 58% 的桌面不重叠。
+        val overlayHost = FrameLayout(this)
+        overlayHost.addView(object : FrameLayout(this) {
             override fun onResolvePointerIcon(event: MotionEvent, pointerIndex: Int): android.view.PointerIcon? =
                 if (platformPointerShown == true) super.onResolvePointerIcon(event, pointerIndex) else null
-        }.apply { addView(sessionOverlay) })
+        }.apply { addView(sessionOverlay) }, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT,
+        ))
         // cn72：边缘手势提示层。不吃触摸，纯画图，盖在所有内容之上。
-        // 放在 setContentView 之前是因为 root 还没 attach，加 View 不会触发多余布局。
+        // cn79：跟着 overlay 层一起挂到 shell（仍在最上层），边缘光效覆盖整屏而不是只覆盖 58% 的桌面。
         val hint = com.droiddeck.launcher.ui.EdgeHintView(this)
-        root.addView(hint, FrameLayout.LayoutParams(
+        overlayHost.addView(hint, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT,
         ))
         edgeHint = hint
-        setContentView(root)
+        shell.addView(overlayHost, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT,
+        ))
+        setContentView(shell)
         // cn71：左右边缘留触摸区，让「边缘往内划呼键盘」手势能拿到触摸。
         // 不给安卓手势导航机型加这个排除区，从左/右边缘内划会被系统「返回」先抢走，事件根本到不了 App。
         // cn75：排除区从「整条边」缩成**中带**（上下各 15% 还给系统返回）——
