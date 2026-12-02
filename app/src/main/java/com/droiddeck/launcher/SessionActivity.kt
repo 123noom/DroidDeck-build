@@ -438,17 +438,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                 if (!mouseOwnsCursor) return
             }
             if (mouseOwnsCursor) {
+                // 相对模式（触摸板/物理鼠标）下 guest 位置就是我们自己累积的增量结果，
+                // 再把它对齐回 Compose 坐标只会制造跳动。不在这里对齐，交给下一次输入自然修正。
                 if (pointerLocked) return
-                // cn87：刚动过触摸板（600ms 内）就别拽——用户正在按自己的节奏拖，
-                // 每 60ms 拽一次视觉上就是「光标一碰就飘、双击就飘走」。
-                // 停手 600ms 后再对齐一次，把累积误差收回来。
-                if (android.os.SystemClock.uptimeMillis() - lastPadInputMs < 600L) {
-                    uiHandler.postDelayed(this, 60)
-                    return
-                }
-                alignCursorToGuest()
-                if (!clientHidesCursor) cursorVisible = true
-                uiHandler.postDelayed(this, 60)
                 return
             }
             if (touchDrivesPointer()) return
@@ -3486,11 +3478,10 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     }
 
     private fun moveCapturedMouse(dx: Float, dy: Float) {
-        // cn87：记下"用户正在拖触摸板"。cursorResync 靠这个时间戳决定要不要把箭头拽回 guest 位置——
-        // 拖的时候绝不拽（拽一下视觉上就是光标跳走），停手后才对齐修正累积误差。
+        // cn87：记下"用户正在拖触摸板"，showCursor 据此避免触摸光标抢占。
         lastPadInputMs = android.os.SystemClock.uptimeMillis()
         val rect = drawnRect() ?: return
-        seedPointerIfNeeded(rect)
+        if (cursorPos.x < 0f || cursorPos.y < 0f) seedPointerIfNeeded(rect)
         val scale = sceneScale(rect)
         WaylandCompositor.sendPointerDelta(dx, dy)
         showCursor(
