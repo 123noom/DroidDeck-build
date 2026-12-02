@@ -3302,8 +3302,30 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         override fun onMove(x: Float, y: Float) {
             if (pointerLocked) moveLockedPointer(x, y) else movePointer(x, y)
         }
+        override fun onMoveBy(dx: Float, dy: Float) {
+            if (pointerLocked) {
+                // 锁定模式：只发增量；用完把跟踪器归中，避免 place() 的夹取把连续单向扫动的增量吃掉
+                val locked = drawnRect() ?: return
+                sendSceneDelta(dx * sceneScale(locked), dy * sceneScale(locked))
+                touchpad.place(locked.centerX(), locked.centerY())
+                cursorVisible = false
+                return
+            }
+            val rect = pointerSurfaceRect() ?: return
+            val scale = sceneScale(rect)
+            if (cursorPos.x < 0f || cursorPos.y < 0f) {
+                // 本会话还没有绝对指针事件：先播种，否则 guest 从 (0,0) 起算，点击落在角落
+                cursorPos = androidx.compose.ui.geometry.Offset(rect.centerX(), rect.centerY())
+                seedPointerIfNeeded(rect)
+            }
+            sendSceneDelta(dx * scale, dy * scale)
+            cursorPos = androidx.compose.ui.geometry.Offset(
+                (cursorPos.x + dx).coerceIn(rect.left, rect.right),
+                (cursorPos.y + dy).coerceIn(rect.top, rect.bottom),
+            )
+            revealCursor()
+        }
         override fun onButton(button: Int, pressed: Boolean, x: Float, y: Float) {
-            if (!pointerLocked) movePointer(x, y)
             heldButtons.set(1, button, pressed)
         }
         override fun onWheel(steps: Int) { sendSceneWheel(steps) }
@@ -3415,6 +3437,10 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         val x = cursorPosBuf[0] / InputSpace.WIDTH.toFloat() * outputView().width
         val y = cursorPosBuf[1] / InputSpace.HEIGHT.toFloat() * outputView().height
         touchpad.place(x.coerceIn(rect.left, rect.right), y.coerceIn(rect.top, rect.bottom))
+        cursorPos = androidx.compose.ui.geometry.Offset(
+            x.coerceIn(rect.left, rect.right),
+            y.coerceIn(rect.top, rect.bottom),
+        )
     }
 
     private fun moveLockedPointer(x: Float, y: Float) {
@@ -3505,6 +3531,11 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 
     private fun showCursor(x: Float, y: Float, fromMouse: Boolean = false) {
         cursorPos = androidx.compose.ui.geometry.Offset(x, y)
+        revealCursor(fromMouse)
+    }
+
+    /** 相对模式只更新外观状态，不碰位置：位置由相对增量自己累积。 */
+    private fun revealCursor(fromMouse: Boolean = false) {
         syncClientCursor()
         mouseOwnsCursor = fromMouse
         uiHandler.removeCallbacks(cursorResync)

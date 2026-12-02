@@ -257,7 +257,7 @@ class SessionPenRoutingTest {
             activity.onTouchEvent(event(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 10_060, *both(4)))
             activity.onTouchEvent(event(MotionEvent.ACTION_UP, 10_070, first.first to first.second + 40f))
             assertTrue("penFirst=$penFirst", pad.scrolls.isNotEmpty())
-            assertTrue("penFirst=$penFirst ${pad.moves}", pad.moves.all { it in 450f..550f })
+            assertTrue("penFirst=$penFirst ${pad.moves}", pad.moves.all { kotlin.math.abs(it) < 50f })
             assertTrue(CompositorShadow.pens.isEmpty())
         }
     }
@@ -389,6 +389,7 @@ class SessionPenRoutingTest {
         val scrolls = mutableListOf<Float>()
         val presses = mutableListOf<Int>()
         override fun onMove(x: Float, y: Float) { moves += x }
+        override fun onMoveBy(dx: Float, dy: Float) { moves += dx }
         override fun onButton(button: Int, pressed: Boolean, x: Float, y: Float) { if (pressed) presses += button }
         override fun onWheel(steps: Int) {}
         override fun onLongPress() {}

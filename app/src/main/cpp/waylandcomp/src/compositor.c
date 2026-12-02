@@ -3248,6 +3248,7 @@ static void constraint_end(struct constraint *k, int tell_client, const char *wh
         g_ptr_x = ox + k->hint_x;
         g_ptr_y = oy + k->hint_y;
         g_ptr_known = 1;
+        publish_query_state();
     }
     g_raw_valid = 0;
     if (k->gave_keys) {
@@ -3275,6 +3276,7 @@ static void constraint_activate(struct constraint *k) {
     g_active_constraint = k;
     const double was_x = g_ptr_x, was_y = g_ptr_y;
     if (!k->is_lock) confine_clamp(k, &g_ptr_x, &g_ptr_y);
+    publish_query_state();
     if ((g_ptr_x != was_x || g_ptr_y != was_y) && atomic_load(&g_cursor_composite))
         schedule_render();
     constraint_origin(k, &ox, &oy);
@@ -3336,6 +3338,7 @@ static void constraints_pointer_gone(struct wl_resource *pointer) {
 static void constraints_surface_commit(struct surface *s) {
     struct constraint *k;
     const double was_x = g_ptr_x, was_y = g_ptr_y;
+    const int was_known = g_ptr_known;
     wl_list_for_each(k, &g_constraints, link) {
         if (k->surface != s) continue;
         if (k->pending_hint_set) {
@@ -3359,6 +3362,8 @@ static void constraints_surface_commit(struct surface *s) {
             if (k->active && !k->is_lock) confine_clamp(k, &g_ptr_x, &g_ptr_y);
         }
     }
+    if (g_ptr_x != was_x || g_ptr_y != was_y || g_ptr_known != was_known)
+        publish_query_state();
     if ((g_ptr_x != was_x || g_ptr_y != was_y) && atomic_load(&g_cursor_composite))
         schedule_render();
 }
@@ -4043,6 +4048,7 @@ static void output_resized(void) {
         if (s->xdg_toplevel && s->toplevel_committed) send_toplevel_configure(s);
     droiddeck_log("display", "output resized to %dx%d", g_output_w, g_output_h);
     wl_display_flush_clients(g_display);
+    publish_query_state();
 }
 
 static int on_input_readable(int fd, uint32_t mask, void *data) {
@@ -4062,6 +4068,7 @@ static int on_input_readable(int fd, uint32_t mask, void *data) {
         case 9:
             vk_present_set_scale_mode(m.p1, m.p2);
             schedule_render();
+            publish_query_state();
             break;
         case 10: break;
         case 11: axis_event(m.p1, m.p2, 0); break;
