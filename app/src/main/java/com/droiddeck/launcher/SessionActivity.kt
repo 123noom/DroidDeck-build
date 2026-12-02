@@ -3149,7 +3149,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     /** 键盘面板顶边在窗口坐标里的 Y。与 PcKeyboard 的布局公式一致：行高被钳在 22~64dp 时面板会比 size% 更高。 */
     private fun pcKeyboardTop(): Float {
         val d = resources.displayMetrics.density
-        val rows = com.droiddeck.launcher.input.PC_KEY_ROWS_FULL.size
+        val rows = com.droiddeck.launcher.input.PC_KEY_ROWS_SPLIT_LEFT.size
         val rowHeight = ((sessionRoot.height * (com.droiddeck.launcher.ui.PcKeyboardPrefs.size / 100f) -
             (24 + 3 * rows + 10) * d) / rows).coerceIn(22 * d, 64 * d)
         return sessionRoot.height - (rowHeight * rows + (3 * rows + 34) * d)

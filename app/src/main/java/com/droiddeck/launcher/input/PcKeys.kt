@@ -105,7 +105,7 @@ val PC_KEY_ROWS_SPLIT_LEFT: List<List<PcKey>> = listOf(
     ),
     listOf(
         k("q", 16, shifted = "?"), k("w", 17, shifted = "!"), k("e", 18, shifted = "`"),
-        k("r", 19, shifted = "....."), k("t", 20, shifted = "@"),
+        k("r", 19, shifted = "····"), k("t", 20, shifted = "@"),
     ),
     listOf(
         k("a", 30, shifted = "\""), k("s", 31, shifted = "\""), k("d", 32, shifted = "("),
@@ -116,8 +116,7 @@ val PC_KEY_ROWS_SPLIT_LEFT: List<List<PcKey>> = listOf(
         k("c", 46, shifted = "/"), k("v", 47, shifted = "."),
     ),
     listOf(
-        k(R.string.pckb_key_esc, 1), k(R.string.pckb_key_tab, 15), k(R.string.pckb_key_ctrl, 29),
-        k(R.string.pckb_key_shift, 42), k(R.string.pckb_key_space, 57),
+        k("!@#", 200), k("123", 201), k(",", 51), k(R.string.pckb_key_space, 57, 2f),
     ),
 )
 
@@ -139,8 +138,83 @@ val PC_KEY_ROWS_SPLIT_RIGHT: List<List<PcKey>> = listOf(
         k(R.string.pckb_key_backspace, 14), k("", 0),
     ),
     listOf(
-        k(R.string.pckb_key_alt, 56), k("中文", -1), k("。", 52), k(R.string.pckb_key_enter, 28), k("", 0),
+        k(R.string.pckb_key_space, 57, 2f), k("。", 52), k(R.string.pckb_key_enter, 28, 2f),
     ),
+)
+
+val PC_KEY_ROWS_SYMBOL_LEFT: List<List<PcKey>> = listOf(
+    listOf(
+        k("1", 2, shifted = "!"), k("2", 3, shifted = "@"), k("3", 4, shifted = "#"),
+        k("4", 5, shifted = "$"), k("5", 6, shifted = "%"),
+    ),
+    listOf(
+        k("6", 7, shifted = "^"), k("7", 8, shifted = "&"), k("8", 9, shifted = "*"),
+        k("9", 10, shifted = "("), k("0", 11, shifted = ")"),
+    ),
+    listOf(
+        k("-", 12, shifted = "_"), k("=", 13, shifted = "+"), k("[", 26, shifted = "{"),
+        k("]", 27, shifted = "}"), k("\\", 43, shifted = "|"),
+    ),
+    listOf(
+        k(";", 39, shifted = ":"), k("'", 40, shifted = "\""), k(",", 51, shifted = "<"),
+        k(".", 52, shifted = ">"), k("/", 53, shifted = "?"),
+    ),
+    listOf(
+        k("ABC", 202), k("123", 201), k("", 0), k(R.string.pckb_key_space, 57, 2f),
+    ),
+)
+
+val PC_KEY_ROWS_SYMBOL_RIGHT: List<List<PcKey>> = listOf(
+    listOf(
+        k("`", 41, shifted = "~"), k("", 0), k("", 0), k("", 0), k("", 0),
+    ),
+    listOf(
+        k("", 0), k("", 0), k("", 0), k("", 0), k("", 0),
+    ),
+    listOf(
+        k(R.string.pckb_key_esc, 1), k(R.string.pckb_key_tab, 15), k(R.string.pckb_key_ctrl, 29),
+        k(R.string.pckb_key_shift, 42), k(R.string.pckb_key_backspace, 14),
+    ),
+    listOf(
+        k(R.string.pckb_key_alt, 56), k(R.string.pckb_key_super, 125), k("↑", 103), k("↓", 108), k("←", 105),
+    ),
+    listOf(
+        k(R.string.pckb_key_space, 57, 2f), k("→", 106), k(R.string.pckb_key_enter, 28, 2f),
+    ),
+)
+
+val PC_KEY_ROWS_DIGIT_LEFT: List<List<PcKey>> = listOf(
+    listOf(
+        k("1", 2, shifted = "!"), k("2", 3, shifted = "@"), k("3", 4, shifted = "#"),
+        k("4", 5, shifted = "$"), k("5", 6, shifted = "%"),
+    ),
+    listOf(
+        k("6", 7, shifted = "^"), k("7", 8, shifted = "&"), k("8", 9, shifted = "*"),
+        k("9", 10, shifted = "("), k("0", 11, shifted = ")"),
+    ),
+    listOf(k("F1", 59), k("F2", 60), k("F3", 61), k("F4", 62), k("F5", 63)),
+    listOf(k("F6", 64), k("F7", 65), k("F8", 66), k("F9", 67), k("F10", 68)),
+    listOf(k("ABC", 202), k("!@#", 200), k("-", 12), k(R.string.pckb_key_space, 57, 2f)),
+)
+
+val PC_KEY_ROWS_DIGIT_RIGHT: List<List<PcKey>> = listOf(
+    listOf(
+        k("F11", 87), k("F12", 88), k(R.string.pckb_key_ins, 110), k(R.string.pckb_key_del, 111),
+        k(R.string.pckb_key_home, 102),
+    ),
+    listOf(
+        k(R.string.pckb_key_end, 107), k(R.string.pckb_key_pgup, 104), k(R.string.pckb_key_pgdn, 109),
+        k(R.string.pckb_key_caps, 58), k(R.string.pckb_key_backspace, 14),
+    ),
+    listOf(
+        k("=", 13, shifted = "+"), k("[", 26, shifted = "{"), k("]", 27, shifted = "}"),
+        k("\\", 43, shifted = "|"), k(";", 39, shifted = ":"),
+    ),
+    listOf(
+        k("'", 40, shifted = "\""), k(",", 51, shifted = "<"), k("/", 53, shifted = "?"),
+        k("`", 41, shifted = "~"), k("", 0),
+    ),
+    listOf(k(R.string.pckb_key_space, 57, 2f), k("。", 52), k(R.string.pckb_key_enter, 28, 2f)),
 )
 
 // Sticky modifiers are excluded: hiding a locked modifier would leave it pressed forever.
