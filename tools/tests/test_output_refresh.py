@@ -79,6 +79,7 @@ static void vk_present_set_scale_mode(int mode, int alignment) {
 }
 static void schedule_render(void) { renders++; }
 static void refresh_notify_rates(void) { rate_notifies++; }
+static void publish_query_state(void) { }
 '''
 
 CHECKS = r'''
