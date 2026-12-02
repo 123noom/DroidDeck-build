@@ -439,6 +439,13 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             }
             if (mouseOwnsCursor) {
                 if (pointerLocked) return
+                // cn87：刚动过触摸板（600ms 内）就别拽——用户正在按自己的节奏拖，
+                // 每 60ms 拽一次视觉上就是「光标一碰就飘、双击就飘走」。
+                // 停手 600ms 后再对齐一次，把累积误差收回来。
+                if (android.os.SystemClock.uptimeMillis() - lastPadInputMs < 600L) {
+                    uiHandler.postDelayed(this, 60)
+                    return
+                }
                 alignCursorToGuest()
                 if (!clientHidesCursor) cursorVisible = true
                 uiHandler.postDelayed(this, 60)
@@ -1380,6 +1387,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                     onPointerDelta = { dx, dy -> if (CompositorHost.isStarted) moveCapturedMouse(dx * TRACKPAD_GAIN, dy * TRACKPAD_GAIN) },
                     onPointerClick = { sendTrackpadClick() },
                     onPointerScroll = { steps, horizontal ->
+                        // cn87：滚动也会让 guest 挪光标/换内容，这里同样记一笔，避免滚动中 cursorResync 把箭头拽走。
+                        lastPadInputMs = android.os.SystemClock.uptimeMillis()
                         if (CompositorHost.isStarted) sendSceneWheel(steps, horizontal)
                     },
                     onPointerRightClick = {
@@ -1395,6 +1404,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                     // cn84：三指左/右滑 → Alt+Tab / Alt+Shift+Tab 切换窗口，右滑向前。
                     onSwitchWindow = { forward ->
                         if (CompositorHost.isStarted) {
+                            // cn87：切窗口会改变焦点与光标吸附位置，同样记一笔。
+                            lastPadInputMs = android.os.SystemClock.uptimeMillis()
                             try {
                                 sendGuestKey(56, true, 32)              // Alt down
                                 if (!forward) sendGuestKey(42, true, 32) // Shift down
@@ -3459,8 +3470,27 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         cursorVisible = false
     }
 
+    // cn87：本会话第一次操作（拖动或点按）之前，先给 compositor 播种一次指针绝对位置。
+    // 不能只信 nativeCursorInputPos()：点按会走 pointer_button → pointer_input(0,0,relative) →
+    // g_ptr_x+0，然后无条件 g_ptr_known=1，位置是伪的 (0,0) 却算「已知」，导致首次拖动仍从左上角起步。
+    private fun seedPointerIfNeeded(rect: android.graphics.RectF) {
+        val fresh = cursorPos.x < 0f || cursorPos.y < 0f
+        if (fresh) cursorPos = androidx.compose.ui.geometry.Offset(rect.centerX(), rect.centerY())
+        if (fresh || !WaylandCompositor.nativeCursorInputPos(cursorPosBuf)) {
+            WaylandCompositor.nativeSendPointer(
+                1,
+                InputSpace.x(cursorPos.x.coerceIn(rect.left, rect.right), outputView().width),
+                InputSpace.y(cursorPos.y.coerceIn(rect.top, rect.bottom), outputView().height),
+            )
+        }
+    }
+
     private fun moveCapturedMouse(dx: Float, dy: Float) {
+        // cn87：记下"用户正在拖触摸板"。cursorResync 靠这个时间戳决定要不要把箭头拽回 guest 位置——
+        // 拖的时候绝不拽（拽一下视觉上就是光标跳走），停手后才对齐修正累积误差。
+        lastPadInputMs = android.os.SystemClock.uptimeMillis()
         val rect = drawnRect() ?: return
+        seedPointerIfNeeded(rect)
         val scale = sceneScale(rect)
         WaylandCompositor.sendPointerDelta(dx, dy)
         showCursor(
@@ -3472,6 +3502,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 
     /** cn68：触摸板点击 = 鼠标左键。延时 30ms 释放，避免同帧 press+release 被 Wayland 客户端丢弃 */
     private fun sendTrackpadClick() {
+        // cn87：点按同样会移动 guest 指针（相对位移 0,0 落在 g_ptr 上，且把 g_ptr_known 置 1）。
+        // 首次点按前先播种，否则这一下就落在左上角，后续首次拖动也跟着从角落起步。
+        pointerSurfaceRect()?.let { seedPointerIfNeeded(it) }
         heldButtons.set(64, com.droiddeck.launcher.input.PointerGestures.BTN_LEFT, true)
         uiHandler.postDelayed(
             { heldButtons.set(64, com.droiddeck.launcher.input.PointerGestures.BTN_LEFT, false) },
@@ -3488,7 +3521,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         if (fromMouse || !touchDrivesPointer()) uiHandler.postDelayed(cursorResync, 60)
         if (clientHidesCursor) { cursorVisible = false; return }
         if (!inputUsesPointer && !fromMouse && directTouchCursorHidden()) { cursorVisible = false; return }
-        if (!inputUsesPointer && android.os.SystemClock.uptimeMillis() - lastPadInputMs < CURSOR_PAD_HOLD_MS) return
+        // cn87：这一条只用于「手柄类输入后短时间内别让触摸抢走光标」，不能把 fromMouse 的移动也算进去，
+        // 否则在没有 Pointer 绑定的配置里，拖动触摸板/物理鼠标时箭头会被这个 return 吃掉、根本不显示。
+        if (!inputUsesPointer && !fromMouse && android.os.SystemClock.uptimeMillis() - lastPadInputMs < CURSOR_PAD_HOLD_MS) return
         cursorVisible = true
         uiHandler.removeCallbacks(cursorHide)
         if (!fromMouse && SessionState.mode == SessionService.MODE_STEAM && SessionState.steamUi != "desktop") uiHandler.postDelayed(cursorHide, 2500)

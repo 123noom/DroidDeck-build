@@ -581,7 +581,6 @@ private fun KeyCap(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SpaceKeyLabel("‹")
-                SpaceKeyLabel("中文")
                 SpaceKeyLabel("›")
             }
         } else if (icon != null) {
