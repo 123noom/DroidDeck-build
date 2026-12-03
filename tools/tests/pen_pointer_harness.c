@@ -15,6 +15,11 @@
 #include "input_msg.inc"
 #include "pen_state.inc"
 
+void droiddeck_log(const char *tag, const char *fmt, ...) {
+    (void)tag;
+    (void)fmt;
+}
+
 typedef int32_t wl_fixed_t;
 struct wl_client { int id; };
 struct wl_resource { struct wl_client *client; };

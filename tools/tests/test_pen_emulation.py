@@ -42,6 +42,7 @@ class PenEmulationTest(unittest.TestCase):
             function(source, 'static struct seat_pointer *pointer_for(struct wl_client *client) {')
             + source[start:source.index('#define for_each_keyboard_of', start)]
             + ''.join(function(source, signature) for signature in (
+                'static void set_ptr_position(double x, double y, int known, const char *reason) {',
                 'static void pointer_focus(struct wl_resource *target, wl_fixed_t fx, wl_fixed_t fy) {',
                 'static void pointer_input(double x, double y, int relative, uint32_t button, int pressed) {',
                 'static void pointer_event(double x, double y, uint32_t button, int pressed) {',
