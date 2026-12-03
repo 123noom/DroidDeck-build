@@ -469,10 +469,12 @@ class InputSurfaceView(
     private inner class TrackpadView(context: Context, private val right: Boolean, private val captioned: Boolean,
         private val stock: Boolean,
         private val source: InputSurfaceSource? = null) : Surface(context) {
+        private var gestureX = 0f
+        private var gestureY = 0f
         private val mouse = TouchpadGestures(ViewConfiguration.get(context).scaledTouchSlop.toFloat(), object : PointerGestures.Listener {
-            override fun onMove(x: Float, y: Float) {}
-            override fun onMoveBy(dx: Float, dy: Float) {
-                source?.pointerDelta(2 * dx / width.coerceAtLeast(1), 2 * dy / height.coerceAtLeast(1))
+            override fun onMove(x: Float, y: Float) {
+                source?.pointerDelta(2 * (x - gestureX) / width.coerceAtLeast(1), 2 * (y - gestureY) / height.coerceAtLeast(1))
+                gestureX = x; gestureY = y
             }
             override fun onButton(button: Int, pressed: Boolean, x: Float, y: Float) { source?.gestureButton(button, pressed) }
             override fun onWheel(steps: Int) { source?.gestureWheel(steps) }
@@ -516,7 +518,7 @@ class InputSurfaceView(
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (source?.mouseGestures == true) {
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                    mouse.place(0f, 0f)
+                    gestureX = 0f; gestureY = 0f; mouse.place(0f, 0f)
                     source.gestureContact(true)
                 }
                 touching = event.actionMasked != MotionEvent.ACTION_UP && event.actionMasked != MotionEvent.ACTION_CANCEL

@@ -24,7 +24,6 @@ class TouchpadGesturesTest {
 
     private val listener = object : PointerGestures.Listener {
         override fun onMove(x: Float, y: Float) { events += "move" }
-        override fun onMoveBy(dx: Float, dy: Float) { events += "moveby" }
         override fun onButton(button: Int, pressed: Boolean, x: Float, y: Float) {
             val name = when (button) { PointerGestures.BTN_RIGHT -> "right"; PointerGestures.BTN_MIDDLE -> "middle"; else -> "left" }
             events += "$name ${if (pressed) "down" else "up"}"
@@ -188,7 +187,7 @@ class TouchpadGesturesTest {
         touch(MotionEvent.ACTION_MOVE, 0, 1 to (401f to 601f))
         assertEquals(sx, touchpad.x, 0.01f)
         assertEquals(sy, touchpad.y, 0.01f)
-        assertFalse(events.contains("moveby"))
+        assertFalse(events.contains("move"))
     }
 
     @Test fun trackingResumesNormallyAfterTheScroll() {
@@ -204,7 +203,7 @@ class TouchpadGesturesTest {
         touch(MotionEvent.ACTION_MOVE, 0, 1 to (401f to 621f))
         val delta = touchpad.y - sy
         assertTrue(delta in 20f..65f)
-        assertTrue(events.contains("moveby"))
+        assertTrue(events.contains("move"))
     }
 
     @Test fun liftingTheAnchorFirstAfterAScrollKeepsTheCursorStill() {
@@ -221,7 +220,7 @@ class TouchpadGesturesTest {
         touch(MotionEvent.ACTION_MOVE, 0, 2 to (601f to 611f))
         assertEquals(sx, touchpad.x, 0.01f)
         assertEquals(sy, touchpad.y, 0.01f)
-        assertFalse(events.contains("moveby"))
+        assertFalse(events.contains("move"))
     }
 
     @Test fun twoFingerScrollWithLeadingFingerDoesNotPressLeft() {
@@ -247,7 +246,7 @@ class TouchpadGesturesTest {
         advance(10)
         touch(MotionEvent.ACTION_MOVE, 0, 1 to (400f to 300f), 2 to (640f to 300f))
         assertEquals("left down", events.firstOrNull())
-        assertTrue(events.contains("moveby"))
+        assertTrue(events.contains("move"))
         touch(MotionEvent.ACTION_POINTER_UP, 0, 1 to (400f to 300f), 2 to (640f to 300f))
         assertTrue(events.contains("left up"))
     }
@@ -296,7 +295,7 @@ class TouchpadGesturesTest {
         touch(MotionEvent.ACTION_MOVE, 0, 1 to (440f to 300f))
         advance(10)
         touch(MotionEvent.ACTION_UP, 0, 1 to (440f to 300f))
-        assertTrue(events.contains("moveby"))
+        assertTrue(events.contains("move"))
         assertTrue(touchpad.x > 960f)
         assertFalse(events.any { it.endsWith(" down") })
     }

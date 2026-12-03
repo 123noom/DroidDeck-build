@@ -2,6 +2,7 @@ package com.droiddeck.launcher.input
 
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.MotionEvent
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -104,10 +105,9 @@ class TouchpadGestures(
             handler.removeCallbacks(longPress)
             val speed = abs(dx) + abs(dy)
             val gain = sensitivity * (1f + minOf(speed / 40f, 1.5f))
-            val ox = x.coerceIn(bounds.left, bounds.right)
-            val oy = y.coerceIn(bounds.top, bounds.bottom)
             place(x + dx * gain, y + dy * gain)
-            listener.onMoveBy(x - ox, y - oy)
+            listener.onMove(x, y)
+            Log.d("DDPTR", "trackMove dx=$dx dy=$dy → onMove($x,$y)")
         }
     }
 
@@ -175,10 +175,8 @@ class TouchpadGestures(
                         moverLastX = mx; moverLastY = my
                         val speed = abs(dx) + abs(dy)
                         val gain = sensitivity * (1f + minOf(speed / 40f, 1.5f))
-                        val ox = x.coerceIn(bounds.left, bounds.right)
-                        val oy = y.coerceIn(bounds.top, bounds.bottom)
                         place(x + dx * gain, y + dy * gain)
-                        listener.onMoveBy(x - ox, y - oy)
+                        listener.onMove(x, y)
                         return true
                     }
                 } else if (holdDrag) {

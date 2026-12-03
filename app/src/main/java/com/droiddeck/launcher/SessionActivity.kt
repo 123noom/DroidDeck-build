@@ -3302,30 +3302,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         override fun onMove(x: Float, y: Float) {
             if (pointerLocked) moveLockedPointer(x, y) else movePointer(x, y)
         }
-        override fun onMoveBy(dx: Float, dy: Float) {
-            if (pointerLocked) {
-                // 锁定模式：只发增量；用完把跟踪器归中，避免 place() 的夹取把连续单向扫动的增量吃掉
-                val locked = drawnRect() ?: return
-                sendSceneDelta(dx * sceneScale(locked), dy * sceneScale(locked))
-                touchpad.place(locked.centerX(), locked.centerY())
-                cursorVisible = false
-                return
-            }
-            val rect = pointerSurfaceRect() ?: return
-            val scale = sceneScale(rect)
-            if (cursorPos.x < 0f || cursorPos.y < 0f) {
-                // 本会话还没有绝对指针事件：先播种，否则 guest 从 (0,0) 起算，点击落在角落
-                cursorPos = androidx.compose.ui.geometry.Offset(rect.centerX(), rect.centerY())
-                seedPointerIfNeeded(rect)
-            }
-            sendSceneDelta(dx * scale, dy * scale)
-            cursorPos = androidx.compose.ui.geometry.Offset(
-                (cursorPos.x + dx).coerceIn(rect.left, rect.right),
-                (cursorPos.y + dy).coerceIn(rect.top, rect.bottom),
-            )
-            revealCursor()
-        }
         override fun onButton(button: Int, pressed: Boolean, x: Float, y: Float) {
+            if (!pointerLocked) movePointer(x, y)
             heldButtons.set(1, button, pressed)
         }
         override fun onWheel(steps: Int) { sendSceneWheel(steps) }
@@ -3436,11 +3414,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         if (!WaylandCompositor.nativeCursorInputPos(cursorPosBuf)) return
         val x = cursorPosBuf[0] / InputSpace.WIDTH.toFloat() * outputView().width
         val y = cursorPosBuf[1] / InputSpace.HEIGHT.toFloat() * outputView().height
+        Log.d("DDPTR", "placeAtGuest ox=${cursorPosBuf[0]} oy=${cursorPosBuf[1]} → ${x},${y}")
         touchpad.place(x.coerceIn(rect.left, rect.right), y.coerceIn(rect.top, rect.bottom))
-        cursorPos = androidx.compose.ui.geometry.Offset(
-            x.coerceIn(rect.left, rect.right),
-            y.coerceIn(rect.top, rect.bottom),
-        )
     }
 
     private fun moveLockedPointer(x: Float, y: Float) {
@@ -3453,6 +3428,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 
     private fun movePointer(x: Float, y: Float, fromMouse: Boolean = false) {
         val rect = pointerSurfaceRect() ?: return
+        Log.d("DDPTR", "movePointer x=$x y=$y rect=$rect")
         val cx = x.coerceIn(rect.left, rect.right)
         val cy = y.coerceIn(rect.top, rect.bottom)
         WaylandCompositor.nativeSendPointer(1, InputSpace.x(cx, outputView().width), InputSpace.y(cy, outputView().height))
@@ -3488,26 +3464,10 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         cursorVisible = false
     }
 
-    // cn87：本会话第一次操作（拖动或点按）之前，先给 compositor 播种一次指针绝对位置。
-    // 不能只信 nativeCursorInputPos()：点按会走 pointer_button → pointer_input(0,0,relative) →
-    // g_ptr_x+0，然后无条件 g_ptr_known=1，位置是伪的 (0,0) 却算「已知」，导致首次拖动仍从左上角起步。
-    private fun seedPointerIfNeeded(rect: android.graphics.RectF) {
-        val fresh = cursorPos.x < 0f || cursorPos.y < 0f
-        if (fresh) cursorPos = androidx.compose.ui.geometry.Offset(rect.centerX(), rect.centerY())
-        if (fresh || !WaylandCompositor.nativeCursorInputPos(cursorPosBuf)) {
-            WaylandCompositor.nativeSendPointer(
-                1,
-                InputSpace.x(cursorPos.x.coerceIn(rect.left, rect.right), outputView().width),
-                InputSpace.y(cursorPos.y.coerceIn(rect.top, rect.bottom), outputView().height),
-            )
-        }
-    }
-
     private fun moveCapturedMouse(dx: Float, dy: Float) {
         // cn87：记下"用户正在拖触摸板"，showCursor 据此避免触摸光标抢占。
         lastPadInputMs = android.os.SystemClock.uptimeMillis()
         val rect = drawnRect() ?: return
-        if (cursorPos.x < 0f || cursorPos.y < 0f) seedPointerIfNeeded(rect)
         val scale = sceneScale(rect)
         WaylandCompositor.sendPointerDelta(dx, dy)
         showCursor(
@@ -3519,9 +3479,6 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 
     /** cn68：触摸板点击 = 鼠标左键。延时 30ms 释放，避免同帧 press+release 被 Wayland 客户端丢弃 */
     private fun sendTrackpadClick() {
-        // cn87：点按同样会移动 guest 指针（相对位移 0,0 落在 g_ptr 上，且把 g_ptr_known 置 1）。
-        // 首次点按前先播种，否则这一下就落在左上角，后续首次拖动也跟着从角落起步。
-        pointerSurfaceRect()?.let { seedPointerIfNeeded(it) }
         heldButtons.set(64, com.droiddeck.launcher.input.PointerGestures.BTN_LEFT, true)
         uiHandler.postDelayed(
             { heldButtons.set(64, com.droiddeck.launcher.input.PointerGestures.BTN_LEFT, false) },

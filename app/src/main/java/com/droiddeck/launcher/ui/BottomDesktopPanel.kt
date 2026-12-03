@@ -291,7 +291,6 @@ class BottomDesktopPanel(
 
     private inner class TrackpadInput : PointerGestures.Listener {
         override fun onMove(x: Float, y: Float) = movePointer(x, y)
-        override fun onMoveBy(dx: Float, dy: Float) = movePointer(trackpad.x, trackpad.y)
 
         override fun onButton(button: Int, pressed: Boolean, x: Float, y: Float) {
             movePointer(x, y)

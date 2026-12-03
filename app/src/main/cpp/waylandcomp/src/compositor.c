@@ -3088,11 +3088,21 @@ struct relative_pointer {
     struct wl_resource *pointer;
 };
 static struct wl_list g_relative_pointers;
+static int g_relative_pointer_created;
 
 static double g_ptr_x, g_ptr_y;
 static int g_ptr_known;
 static double g_raw_x, g_raw_y;
 static int g_raw_valid;
+
+static void set_ptr_position(double x, double y, int known, const char *reason) {
+    if (x == g_ptr_x && y == g_ptr_y && known == g_ptr_known) return;
+    droiddeck_log("pointer", "g_ptr %s: (%.1f,%.1f known=%d) -> (%.1f,%.1f known=%d)",
+                  reason, g_ptr_x, g_ptr_y, g_ptr_known, x, y, known);
+    g_ptr_x = x;
+    g_ptr_y = y;
+    g_ptr_known = known;
+}
 
 static int pointer_locked_for_cursor(void) {
     return g_active_constraint && g_active_constraint->is_lock;
@@ -3245,9 +3255,7 @@ static void constraint_end(struct constraint *k, int tell_client, const char *wh
     if (k->is_lock && k->hint_set && k->surface) {
         int ox, oy;
         constraint_origin(k, &ox, &oy);
-        g_ptr_x = ox + k->hint_x;
-        g_ptr_y = oy + k->hint_y;
-        g_ptr_known = 1;
+        set_ptr_position(ox + k->hint_x, oy + k->hint_y, 1, "constraint hint");
         publish_query_state();
     }
     g_raw_valid = 0;
@@ -3275,7 +3283,9 @@ static void constraint_activate(struct constraint *k) {
     k->active = 1;
     g_active_constraint = k;
     const double was_x = g_ptr_x, was_y = g_ptr_y;
-    if (!k->is_lock) confine_clamp(k, &g_ptr_x, &g_ptr_y);
+    double next_x = g_ptr_x, next_y = g_ptr_y;
+    if (!k->is_lock) confine_clamp(k, &next_x, &next_y);
+    set_ptr_position(next_x, next_y, g_ptr_known, "constraint activate");
     publish_query_state();
     if ((g_ptr_x != was_x || g_ptr_y != was_y) && atomic_load(&g_cursor_composite))
         schedule_render();
@@ -3349,9 +3359,7 @@ static void constraints_surface_commit(struct surface *s) {
             if (k->active && k->is_lock) {
                 int ox, oy;
                 constraint_origin(k, &ox, &oy);
-                g_ptr_x = ox + k->hint_x;
-                g_ptr_y = oy + k->hint_y;
-                g_ptr_known = 1;
+                set_ptr_position(ox + k->hint_x, oy + k->hint_y, 1, "constraint position hint");
                 if (log_budget())
                     droiddeck_log("pointer", "position hint: pointer moved to %d,%d", (int)g_ptr_x, (int)g_ptr_y);
             }
@@ -3359,7 +3367,11 @@ static void constraints_surface_commit(struct surface *s) {
         if (k->pending_region_set) {
             k->region = k->pending_region;
             k->pending_region_set = 0;
-            if (k->active && !k->is_lock) confine_clamp(k, &g_ptr_x, &g_ptr_y);
+            if (k->active && !k->is_lock) {
+                double next_x = g_ptr_x, next_y = g_ptr_y;
+                confine_clamp(k, &next_x, &next_y);
+                set_ptr_position(next_x, next_y, g_ptr_known, "constraint region clamp");
+            }
         }
     }
     if (g_ptr_x != was_x || g_ptr_y != was_y || g_ptr_known != was_known)
@@ -3486,7 +3498,9 @@ static void relative_pointer_manager_get(struct wl_client *c, struct wl_resource
     rp->pointer = pointer;
     wl_resource_set_implementation(res, &relative_pointer_impl, rp, relative_pointer_resource_destroy);
     wl_list_insert(g_relative_pointers.prev, &rp->link);
-    droiddeck_log("pointer", "relative pointer created for %s (motion arrives as deltas)", client_name(c));
+    g_relative_pointer_created++;
+    droiddeck_log("pointer", "relative pointer created for %s (motion arrives as deltas; created this session=%d)",
+                  client_name(c), g_relative_pointer_created);
 }
 static const struct zwp_relative_pointer_manager_v1_interface relative_pointer_manager_impl = {
     .destroy = relative_pointer_manager_destroy,
@@ -3508,7 +3522,11 @@ static int send_relative_motion(struct wl_client *client, double dx, double dy) 
     struct relative_pointer *rp;
     uint64_t ut;
     int sent = 0;
-    if (dx == 0 && dy == 0) return 0;
+    if (dx == 0 && dy == 0) {
+        droiddeck_log("pointer", "send_relative_motion client=%s dx=0.0 dy=0.0 rel_consumed=0 created this session=%d",
+                      client_name(client), g_relative_pointer_created);
+        return 0;
+    }
     ut = (uint64_t)(droiddeck_clock_domain_now_ns() / 1000);
     wl_list_for_each(rp, &g_relative_pointers, link) {
         if (!rp->pointer || wl_resource_get_client(rp->pointer) != client) continue;
@@ -3517,6 +3535,8 @@ static int send_relative_motion(struct wl_client *client, double dx, double dy) 
                                                      wl_fixed_from_double(dx), wl_fixed_from_double(dy));
         sent = 1;
     }
+    droiddeck_log("pointer", "send_relative_motion client=%s dx=%.1f dy=%.1f rel_consumed=%d created this session=%d",
+                  client_name(client), dx, dy, sent, g_relative_pointer_created);
     return sent;
 }
 
@@ -3547,13 +3567,13 @@ static void pointer_input(double x, double y, int relative, uint32_t button, int
             if (y > h - 1) y = h - 1;
         }
         if (k) confine_clamp(k, &x, &y);
-        g_ptr_x = x; g_ptr_y = y;
         /* 纯按键事件（相对位移为 0）不代表我们知道了光标位置。
            以前这里无条件置 1，导致第一次点按就把模型伪造成 (0,0)，
            之后所有相对移动都以 (0,0) 为基准变绝对坐标发下去 → 光标跳到左上角。
            见 TASK-0012 诊断 §A3。 */
-        if (!(relative && dx == 0.0 && dy == 0.0))
-            g_ptr_known = 1;
+        int known = g_ptr_known;
+        if (!(relative && dx == 0.0 && dy == 0.0)) known = 1;
+        set_ptr_position(x, y, known, relative ? "relative accumulate" : "absolute set");
         if (atomic_load(&g_cursor_composite)) schedule_render();
         if (k) {
             target = k->surface;
