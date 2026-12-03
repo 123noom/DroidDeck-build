@@ -194,6 +194,11 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         if (sessionRoot.paddingLeft == left && sessionRoot.paddingTop == top &&
             sessionRoot.paddingRight == right && sessionRoot.paddingBottom == bottom) return
         sessionRoot.setPadding(left, top, right, bottom)
+        android.util.Log.i("DDPTR2", "t=${android.os.SystemClock.uptimeMillis()} " +
+            "applyInset keyboardInset=$keyboardInset " +
+            "sessionRootH=${sessionRoot.height} rootContentH=${rootContentHeight()} " +
+            "surfaceW=${surfaceView.width} surfaceH=${surfaceView.height} " +
+            "pcKb=${pcKeyboardShown()} desktopInner=${desktopInner()}")
         uiHandler.post { applyUnfoldedControls() }
     }
 
@@ -3465,6 +3470,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     }
 
     private fun moveCapturedMouse(dx: Float, dy: Float) {
+        val before = cursorPos
         // cn87：记下"用户正在拖触摸板"，showCursor 据此避免触摸光标抢占。
         lastPadInputMs = android.os.SystemClock.uptimeMillis()
         val rect = drawnRect() ?: return
@@ -3475,13 +3481,27 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             (cursorPos.y + dy / scale).coerceIn(rect.top, rect.bottom),
             fromMouse = true,
         )
+        val buf = IntArray(2)
+        val hasNative = WaylandCompositor.nativeCursorInputPos(buf)
+        android.util.Log.i("DDPTR2", "t=${android.os.SystemClock.uptimeMillis()} " +
+            "movePad dx=$dx dy=$dy scale=$scale " +
+            "rect=$rect viewW=${surfaceView.width} viewH=${surfaceView.height} " +
+            "cursorPosBefore=$before cursorPosAfter=${cursorPos} " +
+            "nativeOk=$hasNative nativeX=${buf[0]} nativeY=${buf[1]} " +
+            "outW=${SessionState.outputSize.first} outH=${SessionState.outputSize.second}")
     }
 
     /** cn68：触摸板点击 = 鼠标左键。延时 30ms 释放，避免同帧 press+release 被 Wayland 客户端丢弃 */
     private fun sendTrackpadClick() {
+        android.util.Log.i("DDPTR2", "t0=${android.os.SystemClock.uptimeMillis()} " +
+            "trackpadClickDown btn=${com.droiddeck.launcher.input.PointerGestures.BTN_LEFT}")
         heldButtons.set(64, com.droiddeck.launcher.input.PointerGestures.BTN_LEFT, true)
         uiHandler.postDelayed(
-            { heldButtons.set(64, com.droiddeck.launcher.input.PointerGestures.BTN_LEFT, false) },
+            {
+                android.util.Log.i("DDPTR2", "t1=${android.os.SystemClock.uptimeMillis()} " +
+                    "trackpadClickUp btn=${com.droiddeck.launcher.input.PointerGestures.BTN_LEFT}")
+                heldButtons.set(64, com.droiddeck.launcher.input.PointerGestures.BTN_LEFT, false)
+            },
             com.droiddeck.launcher.input.TouchTiming.CLICK_MS,
         )
     }
