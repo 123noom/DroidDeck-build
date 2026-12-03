@@ -3548,7 +3548,12 @@ static void pointer_input(double x, double y, int relative, uint32_t button, int
         }
         if (k) confine_clamp(k, &x, &y);
         g_ptr_x = x; g_ptr_y = y;
-        g_ptr_known = 1;
+        /* 纯按键事件（相对位移为 0）不代表我们知道了光标位置。
+           以前这里无条件置 1，导致第一次点按就把模型伪造成 (0,0)，
+           之后所有相对移动都以 (0,0) 为基准变绝对坐标发下去 → 光标跳到左上角。
+           见 TASK-0012 诊断 §A3。 */
+        if (!(relative && dx == 0.0 && dy == 0.0))
+            g_ptr_known = 1;
         if (atomic_load(&g_cursor_composite)) schedule_render();
         if (k) {
             target = k->surface;
