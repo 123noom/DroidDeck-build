@@ -3307,8 +3307,17 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         override fun onMove(x: Float, y: Float) {
             if (pointerLocked) moveLockedPointer(x, y) else movePointer(x, y)
         }
+        override fun onMoveBy(dx: Float, dy: Float) {
+            if (pointerLocked) {
+                val rect = drawnRect() ?: return
+                sendSceneDelta(dx * sceneScale(rect), dy * sceneScale(rect))
+                touchpad.place(rect.centerX(), rect.centerY())
+                cursorVisible = false
+                return
+            }
+            moveCapturedMouse(dx, dy)
+        }
         override fun onButton(button: Int, pressed: Boolean, x: Float, y: Float) {
-            if (!pointerLocked) movePointer(x, y)
             heldButtons.set(1, button, pressed)
         }
         override fun onWheel(steps: Int) { sendSceneWheel(steps) }
@@ -3421,6 +3430,10 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         val y = cursorPosBuf[1] / InputSpace.HEIGHT.toFloat() * outputView().height
         Log.d("DDPTR", "placeAtGuest ox=${cursorPosBuf[0]} oy=${cursorPosBuf[1]} → ${x},${y}")
         touchpad.place(x.coerceIn(rect.left, rect.right), y.coerceIn(rect.top, rect.bottom))
+        cursorPos = androidx.compose.ui.geometry.Offset(
+            x.coerceIn(rect.left, rect.right),
+            y.coerceIn(rect.top, rect.bottom),
+        )
     }
 
     private fun moveLockedPointer(x: Float, y: Float) {
@@ -4507,7 +4520,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     }
 
     private fun uiBlocksTouch(): Boolean =
-        achievementsOpen || gestureSettingsOpen || inputSettingsOpen || pipUi || SessionState.suspended
+        pcKeyboardOpen || achievementsOpen || gestureSettingsOpen || inputSettingsOpen || pipUi || SessionState.suspended
 
     private fun fingerTouchSnapshot(uiBlocking: Boolean) = com.droiddeck.launcher.input.TouchRouter.Snapshot(
         uiBlocking = uiBlocking,

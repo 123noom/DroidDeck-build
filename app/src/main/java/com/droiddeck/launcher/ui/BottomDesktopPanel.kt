@@ -29,6 +29,7 @@ import com.droiddeck.launcher.input.TouchpadGestures
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.BottomDesktop
 import com.droiddeck.launcher.wayland.WaylandCompositor
+import kotlin.math.roundToInt
 
 @SuppressLint("ViewConstructor")
 class BottomDesktopPanel(
@@ -289,11 +290,22 @@ class BottomDesktopPanel(
     private fun movePointer(x: Float, y: Float) =
         BottomDesktop.sendPointer(InputSpace.x(x, surfaceView.width), InputSpace.y(y, surfaceView.height))
 
+    private fun movePointerBy(dx: Float, dy: Float) {
+        val (outW, outH) = BottomDesktop.outputSize
+        val scaleX = outW.toFloat() / surfaceView.width.coerceAtLeast(1)
+        val scaleY = outH.toFloat() / surfaceView.height.coerceAtLeast(1)
+        BottomDesktop.sendScene(
+            WaylandCompositor.SCENE_POINTER_DELTA,
+            (dx * scaleX * WaylandCompositor.POINTER_DELTA_SCALE).roundToInt(),
+            (dy * scaleY * WaylandCompositor.POINTER_DELTA_SCALE).roundToInt(),
+        )
+    }
+
     private inner class TrackpadInput : PointerGestures.Listener {
         override fun onMove(x: Float, y: Float) = movePointer(x, y)
+        override fun onMoveBy(dx: Float, dy: Float) = movePointerBy(dx, dy)
 
         override fun onButton(button: Int, pressed: Boolean, x: Float, y: Float) {
-            movePointer(x, y)
             BottomDesktop.sendScene(WaylandCompositor.SCENE_BUTTON, button, if (pressed) 1 else 0)
         }
 

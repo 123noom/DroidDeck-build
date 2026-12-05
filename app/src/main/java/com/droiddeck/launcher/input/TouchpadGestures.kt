@@ -105,9 +105,11 @@ class TouchpadGestures(
             handler.removeCallbacks(longPress)
             val speed = abs(dx) + abs(dy)
             val gain = sensitivity * (1f + minOf(speed / 40f, 1.5f))
+            val ox = x.coerceIn(bounds.left, bounds.right)
+            val oy = y.coerceIn(bounds.top, bounds.bottom)
             place(x + dx * gain, y + dy * gain)
-            listener.onMove(x, y)
-            Log.d("DDPTR", "trackMove dx=$dx dy=$dy → onMove($x,$y)")
+            listener.onMoveBy(x - ox, y - oy)
+            Log.d("DDPTR", "trackMove dx=$dx dy=$dy → onMoveBy(${x - ox},${y - oy})")
         }
     }
 
@@ -175,8 +177,10 @@ class TouchpadGestures(
                         moverLastX = mx; moverLastY = my
                         val speed = abs(dx) + abs(dy)
                         val gain = sensitivity * (1f + minOf(speed / 40f, 1.5f))
+                        val ox = x.coerceIn(bounds.left, bounds.right)
+                        val oy = y.coerceIn(bounds.top, bounds.bottom)
                         place(x + dx * gain, y + dy * gain)
-                        listener.onMove(x, y)
+                        listener.onMoveBy(x - ox, y - oy)
                         return true
                     }
                 } else if (holdDrag) {

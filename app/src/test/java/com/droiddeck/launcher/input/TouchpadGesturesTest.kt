@@ -23,7 +23,8 @@ class TouchpadGesturesTest {
     private var downTime = 0L
 
     private val listener = object : PointerGestures.Listener {
-        override fun onMove(x: Float, y: Float) { events += "move" }
+        override fun onMove(x: Float, y: Float) {}
+        override fun onMoveBy(dx: Float, dy: Float) { events += "move" }
         override fun onButton(button: Int, pressed: Boolean, x: Float, y: Float) {
             val name = when (button) { PointerGestures.BTN_RIGHT -> "right"; PointerGestures.BTN_MIDDLE -> "middle"; else -> "left" }
             events += "$name ${if (pressed) "down" else "up"}"

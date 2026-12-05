@@ -5,6 +5,7 @@ import android.view.ViewConfiguration
 class PointerGestures {
     interface Listener {
         fun onMove(x: Float, y: Float)
+        fun onMoveBy(dx: Float, dy: Float) {}
         fun onButton(button: Int, pressed: Boolean, x: Float, y: Float)
         fun onWheel(steps: Int)
         fun onLongPress()
