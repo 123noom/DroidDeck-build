@@ -105,6 +105,9 @@ private const val THREE_FINGER_SWIPE_PX = 120f
  */
 private const val TRACKPAD_DEAD_ZONE_PX = 1.0f
 
+/** 单帧位移上限（单位：触摸屏物理像素）；超过此值的异常跳变整帧丢弃。 */
+private const val TRACKPAD_MAX_STEP_PX = 60f
+
 @Composable
 fun PcKeyboard(
     visible: Boolean,
@@ -314,7 +317,7 @@ fun PcKeyboard(
                                                     if (maxPointers <= 2) {
                                                         totalMove += delta.getDistance()
                                                         if (maxPointers == 1) {
-                                                            if (delta.getDistance() >= TRACKPAD_DEAD_ZONE_PX) {
+                                                            if (delta.getDistance() in TRACKPAD_DEAD_ZONE_PX..TRACKPAD_MAX_STEP_PX) {
                                                                 onPointerDelta(delta.x, delta.y)
                                                             }
                                                         } else if (pressed.size == 2) {
@@ -541,7 +544,9 @@ private fun KeyCap(
                             if (!change.pressed) break
                             if (longPressFired) {
                                 val d = change.position - lastPosition
-                                curOnPointerDrag?.invoke(d.x, d.y)
+                                if (d.getDistance() in TRACKPAD_DEAD_ZONE_PX..TRACKPAD_MAX_STEP_PX) {
+                                    curOnPointerDrag?.invoke(d.x, d.y)
+                                }
                             }
                             lastPosition = change.position
                             lastEventTime = change.uptimeMillis
