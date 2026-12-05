@@ -199,6 +199,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             "sessionRootH=${sessionRoot.height} rootContentH=${rootContentHeight()} " +
             "surfaceW=${surfaceView.width} surfaceH=${surfaceView.height} " +
             "pcKb=${pcKeyboardShown()} desktopInner=${desktopInner()}")
+        reanchorPointerBase()
         uiHandler.post { applyUnfoldedControls() }
     }
 
@@ -253,8 +254,14 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private var inputProfile = InputProfile.defaults(InputProfile.GAME)
     private var stockInputProfile = InputProfile.defaults(InputProfile.GAME)
     private val inputMotion = InputMotion { inputRouter }
-    private val heldKeys = HeldInput { code, down -> WaylandCompositor.nativeSendKey(code, if (down) 1 else 0) }
-    private val heldButtons = HeldInput(::sendSceneButton)
+    private val heldKeys = HeldInput { code, down ->
+        WaylandCompositor.nativeSendKey(code, if (down) 1 else 0)
+        reanchorPointerBase()
+    }
+    private val heldButtons = HeldInput { code, down ->
+        sendSceneButton(code, down)
+        reanchorPointerBase()
+    }
     /** cn68：触摸板鼠标增益（手指滑 1px，指针走 1.8px，接近笔记本触控板手感） */
     private val TRACKPAD_GAIN = 1.8f
     /** cn68：底边左右滑 + 停住 2 秒 → 呼出/收起键盘（首次用到时创建） */
@@ -403,6 +410,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private var lastPadInputMs = 0L
     private val cursorBuf = IntArray(WaylandCompositor.CURSOR_BUF_INTS)
     private val cursorPosBuf = IntArray(2)
+    private val pointerDeltaAnchor = PointerGestures.PointerDeltaAnchor()
     private var cursorSerial = 0
     private var clientHidesCursor = false
     private var mouseOwnsCursor = false
@@ -2223,6 +2231,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         surfaceH = height
         if (resized) {
             cancelTouchGestures()
+            reanchorPointerBase()
             Log.i(TAG, "surface resized to ${width}x$height - rebinding the compositor")
             CompositorHost.resize(holder.surface) { applyFrameGen(force = true) }
             resizeOutputForWindow(width, height)
@@ -3131,6 +3140,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         if (event.actionMasked == MotionEvent.ACTION_DOWN &&
             (event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN) || PenStream.penIndex(event) >= 0)) {
             gestureTouchStreamGate.reset()
+            if (pcKeyboardShown() || usingTouchpad()) reanchorPointerBase()
         }
         return super.dispatchTouchEvent(event)
     }
@@ -3436,6 +3446,20 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         )
     }
 
+    private fun reanchorPointerBase() {
+        pointerDeltaAnchor.reanchor()
+        if (Looper.myLooper() != Looper.getMainLooper() || !::surfaceView.isInitialized || !CompositorHost.isStarted) return
+        val rect = pointerSurfaceRect() ?: return
+        if (!WaylandCompositor.nativeCursorInputPos(cursorPosBuf)) return
+        val view = outputView()
+        val x = cursorPosBuf[0] / InputSpace.WIDTH.toFloat() * view.width
+        val y = cursorPosBuf[1] / InputSpace.HEIGHT.toFloat() * view.height
+        cursorPos = androidx.compose.ui.geometry.Offset(
+            x.coerceIn(rect.left, rect.right),
+            y.coerceIn(rect.top, rect.bottom),
+        )
+    }
+
     private fun moveLockedPointer(x: Float, y: Float) {
         val rect = drawnRect() ?: return
         val scale = sceneScale(rect)
@@ -3487,6 +3511,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         // cn87：记下"用户正在拖触摸板"，showCursor 据此避免触摸光标抢占。
         lastPadInputMs = android.os.SystemClock.uptimeMillis()
         val rect = drawnRect() ?: return
+        if (!pointerDeltaAnchor.accept(dx, dy, surfaceView.width, surfaceView.height)) return
         val scale = sceneScale(rect)
         WaylandCompositor.sendPointerDelta(dx, dy)
         showCursor(
@@ -5715,6 +5740,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         Log.i(TAG, "compositor output attached: " +
             if (glassesOutputActive) "glasses display ${glassesScreen?.display?.displayId}"
             else if (bottomOutputActive) "bottom screen display ${bottomGame?.display?.displayId}" else "phone")
+        reanchorPointerBase()
         if (pausedFrameWanted) uiHandler.postDelayed({
             if (pausedFrameWanted && pausedFrame == null && resumed) capturePausedFrame()
         }, PAUSED_FRAME_REDRAW_MS)

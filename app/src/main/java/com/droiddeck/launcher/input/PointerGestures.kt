@@ -1,8 +1,26 @@
 package com.droiddeck.launcher.input
 
 import android.view.ViewConfiguration
+import kotlin.math.abs
 
 class PointerGestures {
+    class PointerDeltaAnchor {
+        private var dropNext = false
+
+        @Synchronized
+        fun reanchor() {
+            dropNext = true
+        }
+
+        @Synchronized
+        fun accept(dx: Float, dy: Float, viewW: Int, viewH: Int): Boolean {
+            if (!dx.isFinite() || !dy.isFinite() || viewW <= 0 || viewH <= 0) return false
+            val drop = dropNext
+            dropNext = false
+            return !drop && abs(dx) <= viewW / 2f && abs(dy) <= viewH / 2f
+        }
+    }
+
     interface Listener {
         fun onMove(x: Float, y: Float)
         fun onMoveBy(dx: Float, dy: Float) {}

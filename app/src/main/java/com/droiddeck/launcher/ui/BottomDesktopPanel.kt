@@ -62,6 +62,7 @@ class BottomDesktopPanel(
     private var lastPressMs = 0L
     private var scrollRestX = 0f
     private var scrollRestY = 0f
+    private val deltaAnchor = PointerGestures.PointerDeltaAnchor()
     private val stateListener: () -> Unit = { showState() }
 
     init {
@@ -180,6 +181,7 @@ class BottomDesktopPanel(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        deltaAnchor.reanchor()
         post { holdSurfaceSize() }
     }
 
@@ -243,6 +245,7 @@ class BottomDesktopPanel(
         }
         if (attached) {
             BottomDesktop.resize(holder.surface, width, height)
+            deltaAnchor.reanchor()
             return
         }
         attached = true
@@ -262,7 +265,9 @@ class BottomDesktopPanel(
         if (trackpad.bounds != bounds) {
             trackpad.bounds = bounds
             trackpad.place(trackpad.x, trackpad.y)
+            deltaAnchor.reanchor()
         }
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) deltaAnchor.reanchor()
         return trackpad.onTouch(event)
     }
 
@@ -291,6 +296,7 @@ class BottomDesktopPanel(
         BottomDesktop.sendPointer(InputSpace.x(x, surfaceView.width), InputSpace.y(y, surfaceView.height))
 
     private fun movePointerBy(dx: Float, dy: Float) {
+        if (!deltaAnchor.accept(dx, dy, surfaceView.width, surfaceView.height)) return
         val (outW, outH) = BottomDesktop.outputSize
         val scaleX = outW.toFloat() / surfaceView.width.coerceAtLeast(1)
         val scaleY = outH.toFloat() / surfaceView.height.coerceAtLeast(1)

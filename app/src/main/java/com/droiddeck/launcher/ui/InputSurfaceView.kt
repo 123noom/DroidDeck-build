@@ -469,10 +469,12 @@ class InputSurfaceView(
     private inner class TrackpadView(context: Context, private val right: Boolean, private val captioned: Boolean,
         private val stock: Boolean,
         private val source: InputSurfaceSource? = null) : Surface(context) {
+        private val deltaAnchor = PointerGestures.PointerDeltaAnchor()
         private val mouse = TouchpadGestures(ViewConfiguration.get(context).scaledTouchSlop.toFloat(), object : PointerGestures.Listener {
             override fun onMove(x: Float, y: Float) {}
             override fun onMoveBy(dx: Float, dy: Float) {
-                source?.pointerDelta(2 * dx / width.coerceAtLeast(1), 2 * dy / height.coerceAtLeast(1))
+                if (deltaAnchor.accept(dx, dy, width, height))
+                    source?.pointerDelta(2 * dx / width.coerceAtLeast(1), 2 * dy / height.coerceAtLeast(1))
             }
             override fun onButton(button: Int, pressed: Boolean, x: Float, y: Float) { source?.gestureButton(button, pressed) }
             override fun onWheel(steps: Int) { source?.gestureWheel(steps) }
@@ -486,6 +488,11 @@ class InputSurfaceView(
         private val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = GUIDE }
         private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ACCENT }
         private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            deltaAnchor.reanchor()
+        }
 
         override fun onDraw(canvas: Canvas) {
             if (!captioned || stock && artwork?.steam == true) {
@@ -516,6 +523,7 @@ class InputSurfaceView(
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (source?.mouseGestures == true) {
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    deltaAnchor.reanchor()
                     mouse.place(0f, 0f)
                     source.gestureContact(true)
                 }
