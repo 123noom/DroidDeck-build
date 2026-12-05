@@ -1003,6 +1003,7 @@
     <string name="store_busy">%1$s · %2$s</string>
     <string name="store_busy_percent">%1$s · %2$s · %3$d%%</string>
     <string name="store_starting">启动中…</string>
+    <string name="runtime_wait_stalled">运行时安装长时间无响应，已停止等待 / 可重试</string>
     <string name="store_categories">分类</string>
     <string name="store_unreachable">无法连接 Flathub。请检查网络连接后重试。</string>
     <string name="store_try_again">重试</string>

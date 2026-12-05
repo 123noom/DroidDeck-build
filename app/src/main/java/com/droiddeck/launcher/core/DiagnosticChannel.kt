@@ -117,6 +117,7 @@ object DiagnosticChannel {
                     "          device.* app version linuxfs steam\n" +
                     "          session.running/mode/phase/id/guestPid/firstFrameSeen/lastTransitionAt/\n" +
                     "          suspended/suspendPolicy/logDirectory；失败时多 session.failed.code/message/status\n" +
+                    "          session.installing；runtime.busy/installing/removing/stalled\n" +
                     "          program/gameId/steam.ui/fpsLimit/refreshHz/secondScreenMode/hdr/pip/mic\n" +
                     "          keyboard.shown/imeShowing（虚拟键盘弹没弹）\n" +
                     "          disk.used.human/disk.free(Gb)/mem.used.human/mem.available(Mb)\n" +
@@ -179,6 +180,11 @@ object DiagnosticChannel {
         }.getOrDefault("?")
         sb.appendLine("session.suspendPolicy=$suspendPolicy")
         sb.appendLine("session.logDirectory=${s.logDirectory?.path ?: "none"}")
+        sb.appendLine("session.installing=${s.installing ?: "none"}")
+        sb.appendLine("runtime.busy=${com.droiddeck.launcher.runtime.LinuxRuntimeInstaller.isBusy()}")
+        sb.appendLine("runtime.installing=${com.droiddeck.launcher.runtime.LinuxRuntimeInstaller.isInstalling()}")
+        sb.appendLine("runtime.removing=${com.droiddeck.launcher.runtime.LinuxRuntimeInstaller.isRemoving()}")
+        sb.appendLine("runtime.stalled=${com.droiddeck.launcher.runtime.LinuxRuntimeInstaller.isStalled()}")
         // 失败信息只在真的失败过时出现（正常会话里这三行不存在，别当成字段缺失）
         if (s.failureCode != null || s.failureMessage != null || s.failureStatus != null) {
             sb.appendLine("session.failed.code=${s.failureCode ?: ""}")

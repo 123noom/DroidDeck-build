@@ -1003,6 +1003,7 @@
     <string name="store_busy">%1$s · %2$s</string>
     <string name="store_busy_percent">%1$s · %2$s · %3$d%%</string>
     <string name="store_starting">Starting…</string>
+    <string name="runtime_wait_stalled">Runtime setup stalled — stopped waiting. You can retry.</string>
     <string name="store_categories">Categories</string>
     <string name="store_unreachable">Couldn\'t reach Flathub. Check your connection and try again.</string>
     <string name="store_try_again">Try again</string>

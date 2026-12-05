@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Display
 import android.view.KeyEvent
@@ -127,6 +128,9 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private var stage by mutableStateOf("")
     private var percent by mutableIntStateOf(-1)
     private var failed by mutableStateOf(false)
+    @Volatile private var runtimeWaitGen = 0L
+    @Volatile private var runtimeWaitLastProgressAt = 0L
+    private var runtimeWatchdog: Runnable? = null
     private var frameGenLabel by mutableStateOf("")
     private var lossless by mutableStateOf(Lossless.State.NONE)
     private var showRemove by mutableStateOf(false)
@@ -3351,7 +3355,10 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             steamGamesX64 = listX64
             steamGames = steamGames.filterNot { Library.fromSteamClient(it) || (it.library == Library.ADDED && it.gameId in 1..0xFFFFFFFFL) }
         }
-        if (!busy && LinuxRuntimeInstaller.isBusy()) followRuntimeOperation { LinuxRuntimeInstaller.attach(it) }
+        if (!busy && LinuxRuntimeInstaller.isBusy() && LinuxRuntimeInstaller.isStalled()) resetStalledRuntime(showToast = false)
+        if (!busy && LinuxRuntimeInstaller.isBusy() && !LinuxRuntimeInstaller.isStalled()) {
+            followRuntimeOperation { LinuxRuntimeInstaller.attach(it) }
+        }
         if (showComponents) drivers.refreshDrivers()
         addedGamesArt = SessionPrefs.addedGamesArt(this)
         desktopInstalled = DesktopCatalog.desktopInstalled(this)
@@ -3655,30 +3662,109 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         followRuntimeOperation(onboarding = true) { listener -> LinuxRuntimeInstaller.install(this, release, listener) }
     }
 
+    private fun resetStalledRuntime(showToast: Boolean) {
+        runtimeWaitGen++
+        runtimeWatchdog?.let { ui.removeCallbacks(it) }
+        runtimeWatchdog = null
+        LinuxRuntimeInstaller.forceAbandon()
+        busy = false
+        failed = true
+        stage = getString(R.string.runtime_wait_stalled)
+        percent = -1
+        if (showToast) {
+            android.widget.Toast.makeText(this, R.string.runtime_wait_stalled, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun startRuntimeWatchdog(gen: Long) {
+        runtimeWatchdog?.let { ui.removeCallbacks(it) }
+        val watchdog = object : Runnable {
+            override fun run() {
+                if (!busy || runtimeWaitGen != gen) {
+                    if (runtimeWatchdog === this) runtimeWatchdog = null
+                    return
+                }
+                if (SystemClock.elapsedRealtime() - runtimeWaitLastProgressAt >= 300_000L) {
+                    resetStalledRuntime(showToast = true)
+                    refresh()
+                    com.droiddeck.launcher.agent.AgentHost.refresh(this@FrontEndActivity)
+                    return
+                }
+                ui.postDelayed(this, 2_000L)
+            }
+        }
+        runtimeWatchdog = watchdog
+        ui.postDelayed(watchdog, 2_000L)
+    }
+
     private fun followRuntimeOperation(onboarding: Boolean = false, run: (LinuxRuntimeInstaller.ProgressListener) -> Boolean?) {
+        val gen = ++runtimeWaitGen
         busy = true
         failed = false
         stage = getString(if (LinuxRuntimeInstaller.isMaintaining()) R.string.desktop_removing else if (LinuxRuntimeInstaller.isRemoving()) R.string.main_removing_runtime else R.string.store_starting)
         percent = -1
+        runtimeWaitLastProgressAt = SystemClock.elapsedRealtime()
+        startRuntimeWatchdog(gen)
         Thread({
-            val ok = run(LinuxRuntimeInstaller.ProgressListener { s, p ->
-                if (onboarding) com.droiddeck.launcher.session.Onboarding.report(com.droiddeck.launcher.session.Onboarding.Step.RUNTIME, s, p)
-                ui.post { stage = s; percent = p }
-            })
-            if (onboarding) {
-                if (ok == false) com.droiddeck.launcher.session.Onboarding.fail(com.droiddeck.launcher.session.Onboarding.Step.RUNTIME, LinuxRuntimeInstaller.removalError() ?: "")
-                else com.droiddeck.launcher.session.Onboarding.finish(com.droiddeck.launcher.session.Onboarding.Step.RUNTIME)
-            }
-            com.droiddeck.launcher.session.Onboarding.recheck(this)
-            ui.post {
-                busy = false
-                if (ok != null) failed = !ok
-                if (ok == false) LinuxRuntimeInstaller.removalError()?.let {
-                    android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show()
+            var ok: Boolean? = null
+            var failure: Throwable? = null
+            try {
+                ok = run(LinuxRuntimeInstaller.ProgressListener { s, p ->
+                    runtimeWaitLastProgressAt = SystemClock.elapsedRealtime()
+                    if (onboarding) {
+                        runCatching {
+                            com.droiddeck.launcher.session.Onboarding.report(com.droiddeck.launcher.session.Onboarding.Step.RUNTIME, s, p)
+                        }.onFailure { Log.w(TAG, "onboarding runtime progress", it) }
+                    }
+                    ui.post {
+                        if (runtimeWaitGen == gen) {
+                            stage = s
+                            percent = p
+                        }
+                    }
+                })
+                if (onboarding) {
+                    if (ok == true) {
+                        com.droiddeck.launcher.session.Onboarding.finish(com.droiddeck.launcher.session.Onboarding.Step.RUNTIME)
+                    } else {
+                        val detail = if (ok == false) LinuxRuntimeInstaller.removalError() ?: ""
+                            else getString(R.string.runtime_wait_stalled)
+                        com.droiddeck.launcher.session.Onboarding.fail(com.droiddeck.launcher.session.Onboarding.Step.RUNTIME, detail)
+                    }
                 }
-                refresh()
-                com.droiddeck.launcher.agent.AgentHost.refresh(this)
-                if (ok == true && LinuxRuntime.isInstalled(this)) { protons.checkUpdates(); protons.ensureSteamClient() }
+            } catch (t: Throwable) {
+                failure = t
+                Log.e(TAG, "runtime operation failed", t)
+                if (onboarding) {
+                    runCatching {
+                        com.droiddeck.launcher.session.Onboarding.fail(
+                            com.droiddeck.launcher.session.Onboarding.Step.RUNTIME,
+                            t.message ?: getString(R.string.runtime_wait_stalled),
+                        )
+                    }
+                }
+            } finally {
+                runCatching { com.droiddeck.launcher.session.Onboarding.recheck(this) }
+                    .onFailure { Log.w(TAG, "onboarding recheck", it) }
+                ui.post {
+                    if (runtimeWaitGen != gen) return@post
+                    val result = ok
+                    busy = false
+                    percent = -1
+                    if (failure != null || result == null) {
+                        failed = true
+                        stage = getString(R.string.runtime_wait_stalled)
+                        android.widget.Toast.makeText(this, R.string.runtime_wait_stalled, android.widget.Toast.LENGTH_LONG).show()
+                    } else {
+                        failed = !result
+                        if (!result) LinuxRuntimeInstaller.removalError()?.let {
+                            android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    refresh()
+                    com.droiddeck.launcher.agent.AgentHost.refresh(this)
+                    if (result == true && LinuxRuntime.isInstalled(this)) { protons.checkUpdates(); protons.ensureSteamClient() }
+                }
             }
         }, "runtime-operation").start()
     }

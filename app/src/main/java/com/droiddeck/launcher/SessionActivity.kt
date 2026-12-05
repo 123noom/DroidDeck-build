@@ -1391,6 +1391,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                     // cn68：中间触摸板 → 相对移动鼠标（1.8 倍增益接近笔记本手感）
                     onPointerDelta = { dx, dy -> if (CompositorHost.isStarted) moveCapturedMouse(dx * TRACKPAD_GAIN, dy * TRACKPAD_GAIN) },
                     onPointerClick = { sendTrackpadClick() },
+                    onPointerHold = { down -> if (down) sendTrackpadHoldDown() else sendTrackpadHoldUp() },
                     onPointerScroll = { steps, horizontal ->
                         // cn87：滚动也会让 guest 挪光标/换内容，这里同样记一笔，避免滚动中 cursorResync 把箭头拽走。
                         lastPadInputMs = android.os.SystemClock.uptimeMillis()
@@ -1947,6 +1948,22 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private var localInstalling = false
     private val installingRuntime get() = localInstalling || SessionState.installing != null
     private var repairOffered by mutableStateOf(false)
+    @Volatile private var lastInstallProgressAt = 0L
+    private val installWatchdog = object : Runnable {
+        override fun run() {
+            if (!localInstalling) return
+            if (SystemClock.elapsedRealtime() - lastInstallProgressAt >= 300_000L) {
+                com.droiddeck.launcher.runtime.LinuxRuntimeInstaller.forceAbandon()
+                localInstalling = false
+                activeInstallWorker = null
+                SessionState.installing = null
+                loading.showEnded(getString(R.string.runtime_wait_stalled))
+                focusEndedScreen()
+                return
+            }
+            uiHandler.postDelayed(this, 5_000L)
+        }
+    }
 
     private fun installThenStart(runtime: Boolean, desktop: Boolean, proton: Boolean = false, resume: Boolean = false) {
         if (SessionState.stopRequested) return
@@ -1962,68 +1979,83 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         val first = if (runtime || resume) RUNTIME_LINES else if (desktop) DESKTOP_LINES else PROTON_LINES
         loading.say(getString(first.downloading), first.topic, readable = true)
         loading.percent = -1
+        lastInstallProgressAt = SystemClock.elapsedRealtime()
+        uiHandler.removeCallbacks(installWatchdog)
+        uiHandler.postDelayed(installWatchdog, 5_000L)
         Thread({
             var failedComponent: String? = null
             var problem: String? = null
-            if (runtime) {
-                problem = installRuntime()
-                if (problem == null) SessionEvents.record("runtime.ready") else failedComponent = "runtime"
-            }
-            if (problem == null && resume && !SessionState.stopRequested) {
-                if (activeInstallWorker === worker) SessionState.installing = "package"
-                SessionEvents.transition(SessionPhase.INSTALLING_RUNTIME, "package.resuming", mapOf("component" to "package"))
-                val cancellation = com.droiddeck.launcher.core.Downloader.Cancellation { SessionState.stopRequested }
-                SessionState.installCancellation = cancellation
-                problem = try {
-                    com.droiddeck.launcher.runtime.DesktopCatalog.resumeInterrupted(this, cancellation, progressAsIs())
-                        ?.let { getString(R.string.session_package_resume_failed, it) }
-                } finally {
-                    if (SessionState.installCancellation === cancellation) SessionState.installCancellation = null
+            try {
+                if (runtime) {
+                    problem = installRuntime()
+                    if (problem == null) SessionEvents.record("runtime.ready") else failedComponent = "runtime"
                 }
-                if (problem == null) SessionEvents.record("package.ready") else failedComponent = "package"
-            }
-            if (problem == null && desktop && !SessionState.stopRequested &&
-                !((runtime || resume) && com.droiddeck.launcher.runtime.DesktopCatalog.desktopInstalled(this))) {
-                if (activeInstallWorker === worker) SessionState.installing = "desktop"
-                SessionEvents.transition(SessionPhase.INSTALLING_RUNTIME, "desktop.installing", mapOf("component" to "desktop"))
-                problem = installDesktop()
-                if (problem == null) SessionEvents.record("desktop.ready") else failedComponent = "desktop"
-            }
-            if (problem == null && proton && !SessionState.stopRequested) {
-                if (activeInstallWorker === worker) SessionState.installing = "proton"
-                SessionEvents.transition(SessionPhase.INSTALLING_RUNTIME, "proton.installing", mapOf("component" to "proton"))
-                val protonProblem = installProton()
-                if (protonProblem == null) SessionEvents.record("proton.ready")
-                else SessionEvents.record("proton.skipped", mapOf("reason" to protonProblem))
-            }
-            uiHandler.post {
-                localInstalling = false
-                if (activeInstallWorker === worker) {
+                if (problem == null && resume && !SessionState.stopRequested) {
+                    if (activeInstallWorker === worker) SessionState.installing = "package"
+                    SessionEvents.transition(SessionPhase.INSTALLING_RUNTIME, "package.resuming", mapOf("component" to "package"))
+                    val cancellation = com.droiddeck.launcher.core.Downloader.Cancellation { SessionState.stopRequested }
+                    SessionState.installCancellation = cancellation
+                    problem = try {
+                        com.droiddeck.launcher.runtime.DesktopCatalog.resumeInterrupted(this, cancellation, progressAsIs())
+                            ?.let { getString(R.string.session_package_resume_failed, it) }
+                    } finally {
+                        if (SessionState.installCancellation === cancellation) SessionState.installCancellation = null
+                    }
+                    if (problem == null) SessionEvents.record("package.ready") else failedComponent = "package"
+                }
+                if (problem == null && desktop && !SessionState.stopRequested &&
+                    !((runtime || resume) && com.droiddeck.launcher.runtime.DesktopCatalog.desktopInstalled(this))) {
+                    if (activeInstallWorker === worker) SessionState.installing = "desktop"
+                    SessionEvents.transition(SessionPhase.INSTALLING_RUNTIME, "desktop.installing", mapOf("component" to "desktop"))
+                    problem = installDesktop()
+                    if (problem == null) SessionEvents.record("desktop.ready") else failedComponent = "desktop"
+                }
+                if (problem == null && proton && !SessionState.stopRequested) {
+                    if (activeInstallWorker === worker) SessionState.installing = "proton"
+                    SessionEvents.transition(SessionPhase.INSTALLING_RUNTIME, "proton.installing", mapOf("component" to "proton"))
+                    val protonProblem = installProton()
+                    if (protonProblem == null) SessionEvents.record("proton.ready")
+                    else SessionEvents.record("proton.skipped", mapOf("reason" to protonProblem))
+                }
+            } catch (t: Throwable) {
+                Log.e(TAG, "runtime install failed", t)
+                problem = t.message ?: t.javaClass.simpleName
+                failedComponent = when {
+                    runtime -> "runtime"
+                    resume -> "package"
+                    desktop -> "desktop"
+                    else -> "proton"
+                }
+            } finally {
+                uiHandler.post {
+                    if (activeInstallWorker !== worker) return@post
+                    uiHandler.removeCallbacks(installWatchdog)
+                    localInstalling = false
                     activeInstallWorker = null
                     SessionState.installing = null
-                }
-                if (SessionState.stopRequested) {
-                    if (activeInstallWorker == null) SessionState.stopRequested = false
-                    SessionEvents.transition(SessionPhase.IDLE, "session.cancelled")
-                    collectStartArtifacts("session start cancelled")
-                    finish()
-                    return@post
-                }
-                if (problem != null) {
-                    val code = when (failedComponent) {
-                        "runtime" -> "RUNTIME_INSTALL_FAILED"
-                        "package" -> "PACKAGE_RESUME_FAILED"
-                        else -> "DESKTOP_INSTALL_FAILED"
+                    if (SessionState.stopRequested) {
+                        if (activeInstallWorker == null) SessionState.stopRequested = false
+                        SessionEvents.transition(SessionPhase.IDLE, "session.cancelled")
+                        collectStartArtifacts("session start cancelled")
+                        finish()
+                        return@post
                     }
-                    SessionEvents.fail(code, problem)
-                    collectStartArtifacts("session start failed")
-                    loading.showEnded(problem)
-                    focusEndedScreen()
-                    return@post
+                    if (problem != null) {
+                        val code = when (failedComponent) {
+                            "runtime" -> "RUNTIME_INSTALL_FAILED"
+                            "package" -> "PACKAGE_RESUME_FAILED"
+                            else -> "DESKTOP_INSTALL_FAILED"
+                        }
+                        SessionEvents.fail(code, problem)
+                        collectStartArtifacts("session start failed")
+                        loading.showEnded(problem)
+                        focusEndedScreen()
+                        return@post
+                    }
+                    loading.percent = -1
+                    loading.say(getString(R.string.session_starting_session), LoadingState.Topic.SESSION, readable = false)
+                    outputHolder().let { if (it.surface?.isValid == true) surfaceCreated(it) }
                 }
-                loading.percent = -1
-                loading.say(getString(R.string.session_starting_session), LoadingState.Topic.SESSION, readable = false)
-                outputHolder().let { if (it.surface?.isValid == true) surfaceCreated(it) }
             }
         }, "runtime-install").start()
     }
@@ -2047,7 +2079,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             onProgress(com.droiddeck.launcher.runtime.LinuxRuntimeInstaller.Step.OTHER, stage, percent)
 
         override fun onProgress(step: com.droiddeck.launcher.runtime.LinuxRuntimeInstaller.Step, stage: String, percent: Int) {
+            lastInstallProgressAt = SystemClock.elapsedRealtime()
             uiHandler.post {
+                if (!localInstalling) return@post
                 loading.percent = percent
                 when (step) {
                     com.droiddeck.launcher.runtime.LinuxRuntimeInstaller.Step.DOWNLOADING -> loading.say(
@@ -2063,7 +2097,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     }
 
     private fun progressAsIs() = com.droiddeck.launcher.runtime.LinuxRuntimeInstaller.ProgressListener { stage, percent ->
+        lastInstallProgressAt = SystemClock.elapsedRealtime()
         uiHandler.post {
+            if (!localInstalling) return@post
             loading.percent = percent
             loading.say(stage, LoadingState.Topic.RUNTIME, readable = true)
         }
@@ -2079,7 +2115,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         val ok = com.droiddeck.launcher.runtime.LinuxRuntimeInstaller.install(this, release,
             progressFor(RUNTIME_LINES, release.size / 1_000_000))
         if (ok) {
-            com.droiddeck.launcher.session.SessionFiles.ensureDirtStandIn(this)
+            runCatching { com.droiddeck.launcher.session.SessionFiles.ensureDirtStandIn(this) }
+                .onFailure { Log.w(TAG, "could not stage session files", it) }
             return null
         }
         SessionEvents.record("runtime.failed", mapOf("step" to "install", "reason" to com.droiddeck.launcher.runtime.LinuxRuntimeInstaller.installError()))
@@ -3542,6 +3579,18 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             },
             com.droiddeck.launcher.input.TouchTiming.CLICK_MS,
         )
+    }
+
+    private fun sendTrackpadHoldDown() {
+        android.util.Log.i("DDPTR2", "t=${android.os.SystemClock.uptimeMillis()} " +
+            "trackpadHoldDown btn=${PointerGestures.BTN_LEFT}")
+        heldButtons.set(64, PointerGestures.BTN_LEFT, true)
+    }
+
+    private fun sendTrackpadHoldUp() {
+        android.util.Log.i("DDPTR2", "t=${android.os.SystemClock.uptimeMillis()} " +
+            "trackpadHoldUp btn=${PointerGestures.BTN_LEFT}")
+        heldButtons.set(64, PointerGestures.BTN_LEFT, false)
     }
 
     private fun showCursor(x: Float, y: Float, fromMouse: Boolean = false) {

@@ -9,6 +9,7 @@ import com.droiddeck.launcher.input.PC_KEY_ROWS_SYMBOL_LEFT
 import com.droiddeck.launcher.input.PC_KEY_ROWS_SYMBOL_RIGHT
 import com.droiddeck.launcher.input.PC_MODIFIERS
 import com.droiddeck.launcher.input.PcKey
+import com.droiddeck.launcher.input.TouchTiming
 import androidx.compose.ui.res.stringResource
 import android.view.KeyEvent
 import androidx.compose.animation.AnimatedVisibility
@@ -114,6 +115,7 @@ fun PcKeyboard(
     sendKey: (Int, Boolean) -> Unit,
     onPointerDelta: (Float, Float) -> Unit = { _, _ -> },
     onPointerClick: () -> Unit = {},
+    onPointerHold: (Boolean) -> Unit = {},
     onImeToggle: () -> Unit = {},
     onPointerScroll: (steps: Int, horizontal: Boolean) -> Unit = { _, _ -> },
     onPointerRightClick: () -> Unit = {},
@@ -290,75 +292,124 @@ fun PcKeyboard(
                                                 var accumY = 0f
                                                 var accumX3 = 0f
                                                 var switched = false
-                                                while (true) {
-                                                    val event = awaitPointerEvent()
-                                                    val pressed = event.changes.filter { it.pressed }
-                                                    maxPointers = maxOf(maxPointers, pressed.size)
-                                                    if (pressed.isEmpty()) {
-                                                        if (totalMove <= viewConfiguration.touchSlop) {
-                                                            when (maxPointers) {
-                                                                1 -> onPointerClick()
-                                                                2 -> onPointerRightClick()
-                                                            }
+                                                var longPressFired = false
+                                                var holdWindowOpen = true
+                                                var lastHoldPosition = down.position
+                                                var lastEventTime = down.uptimeMillis
+                                                try {
+                                                    while (true) {
+                                                        val event = if (holdWindowOpen) {
+                                                            val elapsed = lastEventTime - down.uptimeMillis
+                                                            val remaining = (TouchTiming.HOLD_MS - elapsed).coerceAtLeast(1L)
+                                                            withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                                                        } else {
+                                                            awaitPointerEvent()
                                                         }
-                                                        event.changes.forEach { it.consume() }
-                                                        break
-                                                    }
-                                                    val centroid = Offset(
-                                                        pressed.map { it.position.x }.average().toFloat(),
-                                                        pressed.map { it.position.y }.average().toFloat(),
-                                                    )
-                                                    val ids = pressed.map { it.id }.toSet()
-                                                    val delta = if (ids == lastIds) {
-                                                        centroid - lastCentroid
-                                                    } else {
-                                                        Offset.Zero
-                                                    }
-                                                    if (maxPointers <= 2) {
-                                                        totalMove += delta.getDistance()
-                                                        if (maxPointers == 1) {
+                                                        if (event == null) {
+                                                            if (totalMove <= viewConfiguration.touchSlop) {
+                                                                longPressFired = true
+                                                                onPointerHold(true)
+                                                            }
+                                                            holdWindowOpen = false
+                                                            continue
+                                                        }
+                                                        lastEventTime = event.changes.firstOrNull()?.uptimeMillis ?: lastEventTime
+                                                        val pressed = event.changes.filter { it.pressed }
+                                                        maxPointers = maxOf(maxPointers, pressed.size)
+                                                        if (holdWindowOpen &&
+                                                            lastEventTime - down.uptimeMillis >= TouchTiming.HOLD_MS &&
+                                                            totalMove <= viewConfiguration.touchSlop
+                                                        ) {
+                                                            longPressFired = true
+                                                            onPointerHold(true)
+                                                            holdWindowOpen = false
+                                                        }
+                                                        if (pressed.isEmpty()) {
+                                                            if (totalMove <= viewConfiguration.touchSlop && !longPressFired) {
+                                                                when (maxPointers) {
+                                                                    1 -> onPointerClick()
+                                                                    2 -> onPointerRightClick()
+                                                                }
+                                                            }
+                                                            event.changes.forEach { it.consume() }
+                                                            break
+                                                        }
+                                                        if (longPressFired) {
+                                                            val change = event.changes.firstOrNull { it.id == down.id }
+                                                            if (change == null || !change.pressed) {
+                                                                event.changes.forEach { it.consume() }
+                                                                break
+                                                            }
+                                                            val delta = change.position - lastHoldPosition
                                                             if (delta.getDistance() in TRACKPAD_DEAD_ZONE_PX..TRACKPAD_MAX_STEP_PX) {
                                                                 onPointerDelta(delta.x, delta.y)
                                                             }
-                                                        } else if (pressed.size == 2) {
-                                                            accumX += delta.x
-                                                            accumY += delta.y
-                                                            if (kotlin.math.abs(accumY) >= SCROLL_STEP_PX ||
-                                                                kotlin.math.abs(accumX) >= SCROLL_STEP_PX
-                                                            ) {
-                                                                if (kotlin.math.abs(accumY) >= kotlin.math.abs(accumX)) {
-                                                                    val n = (accumY / SCROLL_STEP_PX).toInt()
-                                                                    if (n != 0) {
-                                                                        // 手指上滑 dy 为负，-n 为正：内容向下滚。
-                                                                        onPointerScroll(-n, false)
-                                                                        accumY -= n * SCROLL_STEP_PX
-                                                                    }
-                                                                } else {
-                                                                    val n = (accumX / SCROLL_STEP_PX).toInt()
-                                                                    if (n != 0) {
-                                                                        onPointerScroll(-n, true)
-                                                                        accumX -= n * SCROLL_STEP_PX
+                                                            if (delta.getDistance() >= TRACKPAD_DEAD_ZONE_PX) {
+                                                                lastHoldPosition = change.position
+                                                            }
+                                                            event.changes.forEach { it.consume() }
+                                                            continue
+                                                        }
+                                                        if (holdWindowOpen && pressed.size > 1) holdWindowOpen = false
+                                                        val centroid = Offset(
+                                                            pressed.map { it.position.x }.average().toFloat(),
+                                                            pressed.map { it.position.y }.average().toFloat(),
+                                                        )
+                                                        val ids = pressed.map { it.id }.toSet()
+                                                        val delta = if (ids == lastIds) {
+                                                            centroid - lastCentroid
+                                                        } else {
+                                                            Offset.Zero
+                                                        }
+                                                        if (maxPointers <= 2) {
+                                                            totalMove += delta.getDistance()
+                                                            if (totalMove > viewConfiguration.touchSlop) holdWindowOpen = false
+                                                            if (maxPointers == 1) {
+                                                                if (delta.getDistance() in TRACKPAD_DEAD_ZONE_PX..TRACKPAD_MAX_STEP_PX) {
+                                                                    onPointerDelta(delta.x, delta.y)
+                                                                }
+                                                            } else if (pressed.size == 2) {
+                                                                accumX += delta.x
+                                                                accumY += delta.y
+                                                                if (kotlin.math.abs(accumY) >= SCROLL_STEP_PX ||
+                                                                    kotlin.math.abs(accumX) >= SCROLL_STEP_PX
+                                                                ) {
+                                                                    if (kotlin.math.abs(accumY) >= kotlin.math.abs(accumX)) {
+                                                                        val n = (accumY / SCROLL_STEP_PX).toInt()
+                                                                        if (n != 0) {
+                                                                            // 手指上滑 dy 为负，-n 为正：内容向下滚。
+                                                                            onPointerScroll(-n, false)
+                                                                            accumY -= n * SCROLL_STEP_PX
+                                                                        }
+                                                                    } else {
+                                                                        val n = (accumX / SCROLL_STEP_PX).toInt()
+                                                                        if (n != 0) {
+                                                                            onPointerScroll(-n, true)
+                                                                            accumX -= n * SCROLL_STEP_PX
+                                                                        }
                                                                     }
                                                                 }
                                                             }
+                                                        } else if (maxPointers >= 3 && !switched) {
+                                                            accumX3 += delta.x
+                                                            if (kotlin.math.abs(accumX3) > THREE_FINGER_SWIPE_PX) {
+                                                                switched = true
+                                                                onSwitchWindow(accumX3 > 0f)
+                                                            }
                                                         }
-                                                    } else if (maxPointers >= 3 && !switched) {
-                                                        accumX3 += delta.x
-                                                        if (kotlin.math.abs(accumX3) > THREE_FINGER_SWIPE_PX) {
-                                                            switched = true
-                                                            onSwitchWindow(accumX3 > 0f)
+                                                        // 单指时只有真正发出了位移才推进基准点，否则保留旧基准让位移累积
+                                                        // （多指路径一律推进，双指滚动 / 三指切窗依赖逐帧 delta）
+                                                        val advanceCentroid = if (maxPointers == 1) {
+                                                            delta.getDistance() >= TRACKPAD_DEAD_ZONE_PX
+                                                        } else {
+                                                            true
                                                         }
+                                                        if (advanceCentroid) lastCentroid = centroid
+                                                        lastIds = ids
+                                                        event.changes.forEach { it.consume() }
                                                     }
-                                                    // 单指时只有真正发出了位移才推进基准点，否则保留旧基准让位移累积
-                                                    // （多指路径一律推进，双指滚动 / 三指切窗依赖逐帧 delta）
-                                                    val advanceCentroid = if (maxPointers == 1) {
-                                                        delta.getDistance() >= TRACKPAD_DEAD_ZONE_PX
-                                                    } else {
-                                                        true
-                                                    }
-                                                    if (advanceCentroid) lastCentroid = centroid
-                                                    lastIds = ids
-                                                    event.changes.forEach { it.consume() }
+                                                } finally {
+                                                    if (longPressFired) onPointerHold(false)
                                                 }
                                             }
                                         },

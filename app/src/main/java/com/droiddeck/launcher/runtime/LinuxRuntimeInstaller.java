@@ -2,6 +2,7 @@ package com.droiddeck.launcher.runtime;
 
 import com.droiddeck.launcher.core.AddonPack;
 import android.content.Context;
+import android.os.SystemClock;
 import android.util.Log;
 
 
@@ -30,6 +31,8 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class LinuxRuntimeInstaller {
     private static final String TAG = "LinuxRuntimeInstaller";
@@ -45,6 +48,7 @@ public final class LinuxRuntimeInstaller {
             "http://192.168.1.8:8899/linuxfs-ubuntu.json";
 
     private static final String VERSION_FILE = ".version";
+    private static final long STALL_MS = 300_000L;
 
     public enum Step { DOWNLOADING, VERIFYING, OTHER }
 
@@ -73,14 +77,18 @@ public final class LinuxRuntimeInstaller {
     private static final class Job {
         final CopyOnWriteArrayList<ProgressListener> listeners = new CopyOnWriteArrayList<>();
         final CountDownLatch done = new CountDownLatch(1);
+        final AtomicBoolean abandoned = new AtomicBoolean();
         volatile String stage;
         volatile Step step = Step.OTHER;
         volatile int percent = -1;
         volatile boolean ok;
         volatile String failure;
+        volatile long lastActivityAt = SystemClock.elapsedRealtime();
         final boolean removal;
         boolean maintenance;
         Job(boolean removal, String stage) { this.removal = removal; this.stage = stage; }
+        void touch() { lastActivityAt = SystemClock.elapsedRealtime(); }
+        long idleMillis() { return Math.max(0L, SystemClock.elapsedRealtime() - lastActivityAt); }
     }
 
     private static final Object JOB_LOCK = new Object();
@@ -184,6 +192,7 @@ public final class LinuxRuntimeInstaller {
                 }
 
                 @Override public void onProgress(Step step, String stage, int percent) {
+                    job.touch();
                     job.step = step;
                     job.stage = stage;
                     job.percent = percent;
@@ -191,17 +200,19 @@ public final class LinuxRuntimeInstaller {
                 }
             };
             boolean desktop = DesktopCatalog.INSTANCE.desktopInstalled(app);
-            if (packsOnly(app, release, progress)) {
+            if (!job.abandoned.get() && packsOnly(app, release, progress)) {
+                if (job.abandoned.get()) return false;
                 job.ok = true;
                 return true;
             }
-            job.ok = installOnce(app, release, progress);
-            if (job.ok && desktop) keepDesktop(app, progress);
+            job.ok = !job.abandoned.get() && installOnce(app, release, progress);
+            if (job.ok && !job.abandoned.get() && desktop) keepDesktop(app, progress);
+            if (job.abandoned.get()) job.ok = false;
             return job.ok;
         } finally {
             CURRENT_INSTALL.remove();
             LAST_INSTALL.set(job);
-            synchronized (JOB_LOCK) { running = null; }
+            synchronized (JOB_LOCK) { if (running == job) running = null; }
             if (listener != null) job.listeners.remove(listener);
             job.done.countDown();
         }
@@ -247,6 +258,26 @@ public final class LinuxRuntimeInstaller {
         synchronized (JOB_LOCK) { return running != null && running.maintenance; }
     }
 
+    public static boolean isStalled() {
+        synchronized (JOB_LOCK) {
+            Job job = running;
+            return job != null && !job.removal && !job.maintenance && job.idleMillis() > STALL_MS;
+        }
+    }
+
+    public static void forceAbandon() {
+        Job job;
+        synchronized (JOB_LOCK) {
+            job = running;
+            if (job == null || job.removal || job.maintenance) return;
+            job.abandoned.set(true);
+            job.failure = "Runtime operation stalled";
+            job.ok = false;
+            if (running == job) running = null;
+        }
+        job.done.countDown();
+    }
+
     public static Maintenance beginMaintenance(Context context, String stage) {
         if (com.droiddeck.launcher.session.SessionState.INSTANCE.getRunning()) return null;
         com.droiddeck.launcher.session.SessionPhase phase = com.droiddeck.launcher.session.SessionState.INSTANCE.getPhase();
@@ -282,7 +313,7 @@ public final class LinuxRuntimeInstaller {
                 Log.e(TAG, "maintenance", e);
                 return false;
             } finally {
-                synchronized (JOB_LOCK) { running = null; }
+                synchronized (JOB_LOCK) { if (running == job) running = null; }
                 job.done.countDown();
                 if (listener != null) job.listeners.remove(listener);
             }
@@ -302,6 +333,16 @@ public final class LinuxRuntimeInstaller {
         if (job != null) job.failure = reason;
         Log.w(TAG, reason);
         return false;
+    }
+
+    private static void touchCurrent() {
+        Job job = CURRENT_INSTALL.get();
+        if (job != null) job.touch();
+    }
+
+    private static boolean abandoned() {
+        Job job = CURRENT_INSTALL.get();
+        return job != null && job.abandoned.get();
     }
 
     private static final String SWAP_FAILED = "Cannot replace the previous runtime";
@@ -331,7 +372,13 @@ public final class LinuxRuntimeInstaller {
     private static Boolean await(Job job, ProgressListener listener) {
         try {
             if (listener != null) listener.onProgress(job.step, job.stage, job.percent);
-            job.done.await();
+            while (!job.done.await(1, TimeUnit.SECONDS)) {
+                if (!job.removal && !job.maintenance && job.idleMillis() > STALL_MS) {
+                    job.failure = "Runtime operation stalled";
+                    forceAbandon(job);
+                    return null;
+                }
+            }
             return job.ok;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -339,6 +386,15 @@ public final class LinuxRuntimeInstaller {
         } finally {
             if (listener != null) job.listeners.remove(listener);
         }
+    }
+
+    private static void forceAbandon(Job job) {
+        if (job == null) return;
+        job.abandoned.set(true);
+        job.failure = "Runtime operation stalled";
+        job.ok = false;
+        synchronized (JOB_LOCK) { if (running == job) running = null; }
+        job.done.countDown();
     }
 
     static String archiveName(Release release) {
@@ -383,19 +439,28 @@ public final class LinuxRuntimeInstaller {
         File archive = new File(context.getCacheDir(), archiveName(release));
         boolean keepPartial = false;
         try {
+            if (abandoned()) return false;
+            touchCurrent();
             deleteOtherArchives(context.getCacheDir(), archive.getName());
             File pendingRemoval = removalDirectory(LinuxRuntime.rootDir(context));
             if (pendingRemoval.exists() && listener != null) listener.onProgress(context.getString(R.string.rtinst_removing_leftovers), -1);
             if (!discard(pendingRemoval, null)) throw new IOException("Cannot clear the previous runtime: " + pendingRemoval);
             emptyTrash(LinuxRuntime.rootDir(context).getParentFile());
+            if (abandoned()) return false;
+            touchCurrent();
             String downloading = context.getString(R.string.rtinst_downloading);
             if (listener != null) listener.onProgress(Step.DOWNLOADING, downloading, 0);
             if (!LinuxRuntime.patchedProot(context) && !AddonPack.PROOT.await(context, () -> true, packProgress(listener, downloading))
                     && !LinuxRuntime.stockProotAllowed(context))
                 return fail("Cannot download proot", AddonPack.PROOT.getFailure());
+            if (abandoned()) return false;
+            touchCurrent();
             if (!AddonPack.DIRECTAUDIO.await(context, () -> true, packProgress(listener, downloading)))
                 return fail("Cannot download DirectAudio", AddonPack.DIRECTAUDIO.getFailure());
+            if (abandoned()) return false;
+            touchCurrent();
             boolean ok = Downloader.downloadFile(release.url, archive, true, release.sha256, (fraction) -> {
+                touchCurrent();
                 if (listener != null) {
                     listener.onProgress(Step.DOWNLOADING, downloading,
                             fraction < 0 ? -1 : Math.round(fraction * 100f));
@@ -405,28 +470,42 @@ public final class LinuxRuntimeInstaller {
                 keepPartial = true;
                 return fail("Cannot download the runtime", Downloader.lastFailure());
             }
+            if (abandoned()) return false;
+            touchCurrent();
 
             if (listener != null) listener.onProgress(Step.VERIFYING, context.getString(R.string.rtinst_verifying), -1);
             String actual = Hashes.sha256(archive);
             if (!release.sha256.equalsIgnoreCase(actual))
                 return fail("Runtime checksum mismatch", "wanted " + release.sha256 + ", got " + actual);
+            if (abandoned()) return false;
+            touchCurrent();
 
             File root = LinuxRuntime.rootDir(context);
             File staging = new File(root.getParentFile(), LinuxRuntime.DIR + ".new");
             File old = new File(root.getParentFile(), LinuxRuntime.DIR + ".old");
             recoverInterruptedSwap(root, staging, old);
+            if (abandoned()) return false;
+            touchCurrent();
             if (!discard(staging, null) || !staging.mkdirs()) return fail("Cannot prepare " + staging.getName(), null);
             if (listener != null) listener.onProgress(context.getString(R.string.rtinst_extracting), -1);
+            if (abandoned()) return false;
+            touchCurrent();
             if (!extract(context, archive, staging, root, listener)) {
                 RuntimeFileTree.delete(staging, null);
                 return fail("Cannot unpack the runtime", null);
             }
+            if (abandoned()) return false;
+            touchCurrent();
             FileUtils.writeString(new File(staging, VERSION_FILE), release.version);
 
+            if (abandoned()) return false;
+            touchCurrent();
             if (!discard(old, null)) {
                 discard(staging, null);
                 return fail(SWAP_FAILED, null);
             }
+            if (abandoned()) return false;
+            touchCurrent();
             java.util.List<String> carryPaths = root.isDirectory()
                     ? RuntimeFileTree.existingUserPaths(root, staging) : java.util.Collections.emptyList();
             if (root.isDirectory() && !root.renameTo(old)) {
@@ -460,6 +539,8 @@ public final class LinuxRuntimeInstaller {
                 return fail("Cannot carry user data into the new runtime", e.getMessage());
             }
 
+            if (abandoned()) return false;
+            touchCurrent();
             if (!staging.renameTo(root)) {
                 if (old.isDirectory()) {
                     try {
@@ -623,7 +704,7 @@ public final class LinuxRuntimeInstaller {
                 report(removalError, -1);
                 return false;
             } finally {
-                synchronized (JOB_LOCK) { running = null; }
+                synchronized (JOB_LOCK) { if (running == job) running = null; }
                 job.done.countDown();
             }
         }
