@@ -1,17 +1,19 @@
 package com.droiddeck.launcher.ui
 
 import com.droiddeck.launcher.R
-import com.droiddeck.launcher.input.PC_KEY_ROWS_DIGIT_LEFT
-import com.droiddeck.launcher.input.PC_KEY_ROWS_DIGIT_RIGHT
-import com.droiddeck.launcher.input.PC_KEY_ROWS_SPLIT_LEFT
-import com.droiddeck.launcher.input.PC_KEY_ROWS_SPLIT_RIGHT
-import com.droiddeck.launcher.input.PC_KEY_ROWS_SYMBOL_LEFT
-import com.droiddeck.launcher.input.PC_KEY_ROWS_SYMBOL_RIGHT
+import com.droiddeck.launcher.input.PC_KEY_ROWS_ANSI_LEFT
+import com.droiddeck.launcher.input.PC_KEY_ROWS_ANSI_RIGHT
 import com.droiddeck.launcher.input.PC_MODIFIERS
 import com.droiddeck.launcher.input.PcKey
 import com.droiddeck.launcher.input.TouchTiming
 import androidx.compose.ui.res.stringResource
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
+import android.view.View
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -48,7 +50,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
 import androidx.compose.material.icons.filled.Backspace
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +75,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -109,6 +111,21 @@ private const val TRACKPAD_DEAD_ZONE_PX = 1.0f
 /** 单帧位移上限（单位：触摸屏物理像素）；超过此值的异常跳变整帧丢弃。 */
 private const val TRACKPAD_MAX_STEP_PX = 60f
 
+private fun performLongPressHaptic(view: View) {
+    try {
+        if (view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)) return
+        val context = view.context
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Vibrator::class.java)
+        }
+        vibrator?.vibrate(VibrationEffect.createOneShot(20L, VibrationEffect.DEFAULT_AMPLITUDE))
+    } catch (_: Exception) {
+    }
+}
+
 @Composable
 fun PcKeyboard(
     visible: Boolean,
@@ -122,7 +139,6 @@ fun PcKeyboard(
     onSwitchWindow: (forward: Boolean) -> Unit = {},
 ) {
     val pal = LocalPalette.current
-    val colors = MaterialTheme.colorScheme
     val mods = remember { mutableStateMapOf<Int, Int>() }
     var capsOn by remember { mutableStateOf(false) }
     var shiftHeld by remember { mutableStateOf(false) }
@@ -199,11 +215,12 @@ fun PcKeyboard(
     LaunchedEffect(touchpadMode) { if (!touchpadMode) resetPageAndCaps() }
 
     val prefsContext = LocalContext.current
+    val hapticView = LocalView.current
     remember { PcKeyboardPrefs.load(prefsContext) }
 
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        val maxRows = PC_KEY_ROWS_SPLIT_LEFT.size
-        val rowHeight = ((maxHeight * (PcKeyboardPrefs.size / 100f) - 24.dp - 3.dp * maxRows - 10.dp) / maxRows)
+        val maxRows = PC_KEY_ROWS_ANSI_LEFT.size
+        val rowHeight = ((maxHeight * (PcKeyboardPrefs.size / 100f) - 3.dp * maxRows - 10.dp) / maxRows)
             .coerceIn(22.dp, 64.dp)
         AnimatedVisibility(
             visible = visible,
@@ -222,14 +239,11 @@ fun PcKeyboard(
                     .padding(horizontal = 8.dp, vertical = 5.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(24.dp)) {
-                        Text(stringResource(R.string.drawer_pc_keyboard), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant)
-                    }
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val gap = 3.dp
                         val seam = (maxWidth * 0.06f).coerceIn(24.dp, 56.dp)
-                        val halfWidth = (maxWidth - seam) / 2
-                        val unit = ((halfWidth - gap * 4) / 5).coerceAtLeast(8.dp)
+                        // 左右两半各 7.75u（行内容最宽 7.75u），合计 15.5u
+                        val unit = ((maxWidth - seam) / 15.5f).coerceAtLeast(6.dp)
                         // 这一排按「行高 × 行数 + 行间距」钉死高度，防止内容把键盘拉满全屏。
                         val keyboardHeight = rowHeight * maxRows + 3.dp * (maxRows - 1)
                         val keyboardAlpha by animateFloatAsState(
@@ -237,16 +251,8 @@ fun PcKeyboard(
                             animationSpec = tween(120),
                             label = "kbAlpha",
                         )
-                        val leftRows = when (currentPage) {
-                            1 -> PC_KEY_ROWS_SYMBOL_LEFT
-                            2 -> PC_KEY_ROWS_DIGIT_LEFT
-                            else -> PC_KEY_ROWS_SPLIT_LEFT
-                        }
-                        val rightRows = when (currentPage) {
-                            1 -> PC_KEY_ROWS_SYMBOL_RIGHT
-                            2 -> PC_KEY_ROWS_DIGIT_RIGHT
-                            else -> PC_KEY_ROWS_SPLIT_RIGHT
-                        }
+                        val leftRows = PC_KEY_ROWS_ANSI_LEFT
+                        val rightRows = PC_KEY_ROWS_ANSI_RIGHT
                         Box(Modifier.fillMaxWidth().height(keyboardHeight)) {
                             Row(Modifier.fillMaxSize().graphicsLayer { alpha = keyboardAlpha }) {
                                 KeyColumn(
@@ -308,6 +314,7 @@ fun PcKeyboard(
                                                         if (event == null) {
                                                             if (totalMove <= viewConfiguration.touchSlop) {
                                                                 longPressFired = true
+                                                                performLongPressHaptic(hapticView)
                                                                 onPointerHold(true)
                                                             }
                                                             holdWindowOpen = false
@@ -321,6 +328,7 @@ fun PcKeyboard(
                                                             totalMove <= viewConfiguration.touchSlop
                                                         ) {
                                                             longPressFired = true
+                                                            performLongPressHaptic(hapticView)
                                                             onPointerHold(true)
                                                             holdWindowOpen = false
                                                         }
@@ -507,6 +515,7 @@ private fun KeyColumn(
                             lit = lit,
                             locked = state == MOD_LOCKED,
                             isSpace = keyItem.code == KEY_SPACE,
+                            isBackspace = keyItem.code == 14,
                             modifier = Modifier.width(unit * keyItem.weight).let {
                                 if (r == 0 && i == 0 && firstKey != null) it.focusRequester(firstKey) else it
                             },
@@ -532,6 +541,7 @@ private fun KeyColumn(
 private fun KeyCap(
     label: String, icon: ImageVector?, cornerLabel: String?, lit: Boolean, locked: Boolean,
     isSpace: Boolean = false,
+    isBackspace: Boolean = false,
     modifier: Modifier, onDown: () -> Unit, onUp: (emitSpace: Boolean) -> Unit,
     onSwipe: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
@@ -548,12 +558,14 @@ private fun KeyCap(
     val curOnPointerDrag by rememberUpdatedState(onPointerDrag)
     val fill by animateColorAsState(
         when {
+            isBackspace -> Color(0xFFC8A24A)
             down -> pal.signal.copy(alpha = 0.55f)
             lit -> pal.signal.copy(alpha = if (locked) 0.45f else 0.28f)
             isSpace -> Color(0xFF232A38)
             else -> Color.White.copy(alpha = 0.07f)
         }, Motion.tw(160), label = "keyFill",
     )
+    val contentColor = if (isBackspace) Color(0xFF1B1B1F) else Color.White
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier.fillMaxHeight()
@@ -640,11 +652,11 @@ private fun KeyCap(
                 SpaceKeyLabel("›")
             }
         } else if (icon != null) {
-            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(18.dp))
         } else {
             Text(
                 label, fontSize = if (label.length > 2) 11.sp else 15.sp, fontWeight = FontWeight.SemiBold,
-                color = Color.White, textAlign = TextAlign.Center, maxLines = 1,
+                color = contentColor, textAlign = TextAlign.Center, maxLines = 1,
             )
         }
         if (cornerLabel != null) {
