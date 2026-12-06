@@ -243,8 +243,12 @@ fun PcKeyboard(
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val seam = (maxWidth * 0.06f).coerceIn(24.dp, 56.dp)
-                        // 左右面板分别 7.75u / 8.00u，合计 15.75u
-                        val unit = ((maxWidth - seam) / 15.75f).coerceAtLeast(6.dp)
+                        val keyGap = 3.dp
+                        // 左面板最宽行 = 行1（7 键 → 6 个间距），右面板最宽行 = 行4/5（8 键 → 7 个间距），合计 13 个间距
+                        val totalGap = keyGap * 13
+                        val unit = ((maxWidth - seam - totalGap) / 15.75f).coerceAtLeast(6.dp)
+                        val leftPanelWidth = unit * 7.00f + keyGap * 6
+                        val rightPanelWidth = unit * 8.75f + keyGap * 7
                         // 这一排按「行高 × 行数 + 行间距」钉死高度，防止内容把键盘拉满全屏。
                         val keyboardHeight = rowHeight * maxRows + 3.dp * (maxRows - 1)
                         val keyboardAlpha by animateFloatAsState(
@@ -258,8 +262,9 @@ fun PcKeyboard(
                             Row(Modifier.fillMaxSize().graphicsLayer { alpha = keyboardAlpha }) {
                                 KeyColumn(
                                     rows = leftRows, currentPage = currentPage, rowHeight = rowHeight, unit = unit,
+                                    keyGap = keyGap,
                                     rowStartU = PC_KEY_ROWS_ANSI_LEFT_START,
-                                    modifier = Modifier.width(unit * 7.75f),
+                                    modifier = Modifier.width(leftPanelWidth),
                                     mods = mods, shifted = shifted, shiftHeld = shiftHeld, capsOn = capsOn, firstKey = firstKey,
                                     onPress = ::press, onRelease = ::release, onImeToggle = onImeToggle,
                                     onSpaceLongPress = { touchpadMode = true },
@@ -270,8 +275,9 @@ fun PcKeyboard(
                                 Spacer(Modifier.width(seam))
                                 KeyColumn(
                                     rows = rightRows, currentPage = currentPage, rowHeight = rowHeight, unit = unit,
+                                    keyGap = keyGap,
                                     rowStartU = PC_KEY_ROWS_ANSI_RIGHT_START,
-                                    modifier = Modifier.width(unit * 8.0f),
+                                    modifier = Modifier.width(rightPanelWidth),
                                     horizontalAlignment = Alignment.Start,
                                     mods = mods, shifted = shifted, shiftHeld = shiftHeld, capsOn = capsOn, firstKey = null,
                                     onPress = ::press, onRelease = ::release, onImeToggle = onImeToggle,
@@ -493,6 +499,7 @@ private fun KeyColumn(
     currentPage: Int,
     rowHeight: androidx.compose.ui.unit.Dp,
     unit: androidx.compose.ui.unit.Dp,
+    keyGap: androidx.compose.ui.unit.Dp,
     rowStartU: List<Float> = emptyList(),
     modifier: Modifier,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
@@ -512,7 +519,7 @@ private fun KeyColumn(
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = horizontalAlignment) {
         rows.forEachIndexed { r, row ->
             val startU = rowStartU.getOrElse(r) { 0f }
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.height(rowHeight)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(keyGap), modifier = Modifier.height(rowHeight)) {
                 if (startU > 0f) {
                     Spacer(Modifier.width(unit * startU))
                 }

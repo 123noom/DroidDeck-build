@@ -19,6 +19,7 @@ import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.animation.PathInterpolator
 import android.view.ViewConfiguration
 import android.view.Display
 import android.view.SurfaceHolder
@@ -173,6 +174,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private var picturePosition by mutableStateOf("center")
     private var integerScaling by mutableStateOf(false)
     private var avoidNotch = false
+    private var keyboardBandReserved: Boolean? = null
 
     private fun applyNotchInset(insets: android.view.WindowInsets? = window.decorView.rootWindowInsets) {
         if (!::sessionRoot.isInitialized) return
@@ -189,11 +191,22 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         // 窗口自动重排，上半截始终可见。收键盘时 pcKeyboardOpen 变 false，本函数再被调一次还原。
         // cn76：内屏键盘常驻，桌面永远让出 42%，不再随键盘开合在 100%↔58% 之间跳。
         // 外屏 desktopInner() 为 false → 不占 42%，桌面一点不缩，键盘是浮层。
-        val keyboardInset = if (reserveKeyboardBand()) (fullSessionHeight() * 0.42f).toInt() else 0
+        val reservingKeyboardBand = reserveKeyboardBand()
+        val keyboardBandChanged = keyboardBandReserved?.let { it != reservingKeyboardBand } == true
+        keyboardBandReserved = reservingKeyboardBand
+        val keyboardInset = if (reservingKeyboardBand) (fullSessionHeight() * 0.42f).toInt() else 0
         val bottom = (cutout?.safeInsetBottom ?: 0) + keyboardInset
         if (sessionRoot.paddingLeft == left && sessionRoot.paddingTop == top &&
             sessionRoot.paddingRight == right && sessionRoot.paddingBottom == bottom) return
+        val oldContentWidth = rootContentWidth()
+        val oldContentHeight = rootContentHeight()
         sessionRoot.setPadding(left, top, right, bottom)
+        val newContentWidth = rootContentWidth()
+        val newContentHeight = rootContentHeight()
+        if (desktopInner() && keyboardBandChanged &&
+            (oldContentWidth != newContentWidth || oldContentHeight != newContentHeight)) {
+            animateKeyboardBandResize(oldContentWidth, oldContentHeight, newContentWidth, newContentHeight)
+        }
         android.util.Log.i("DDPTR2", "t=${android.os.SystemClock.uptimeMillis()} " +
             "applyInset keyboardInset=$keyboardInset " +
             "sessionRootH=${sessionRoot.height} rootContentH=${rootContentHeight()} " +
@@ -213,6 +226,31 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private fun rootContentWidth() = sessionRoot.width - sessionRoot.paddingLeft - sessionRoot.paddingRight
 
     private fun rootContentHeight() = sessionRoot.height - sessionRoot.paddingTop - sessionRoot.paddingBottom
+
+    // 布局尺寸一步到位，只做视觉过渡；逐帧改 padding 会反复触发 surfaceChanged 与合成器 resize。
+    private fun animateKeyboardBandResize(oldWidth: Int, oldHeight: Int, newWidth: Int, newHeight: Int) {
+        if (oldWidth <= 0 || oldHeight <= 0 || newWidth <= 0 || newHeight <= 0) return
+        val fromX = oldWidth / newWidth.toFloat()
+        val fromY = oldHeight / newHeight.toFloat()
+        surfaceView.animate().cancel()
+        surfaceView.pivotX = newWidth / 2f
+        surfaceView.pivotY = 0f
+        surfaceView.translationY = 0f
+        surfaceView.scaleX = fromX
+        surfaceView.scaleY = fromY
+        surfaceView.animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .translationY(0f)
+            .setDuration(260L)
+            .setInterpolator(PathInterpolator(0.4f, 0f, 0.2f, 1f))
+            .withEndAction {
+                surfaceView.scaleX = 1f
+                surfaceView.scaleY = 1f
+                surfaceView.translationY = 0f
+            }
+            .start()
+    }
 
     private inline fun <T> inSurfaceSpace(event: MotionEvent, block: () -> T): T {
         val dx = if (outputView() === surfaceView) -surfaceView.left.toFloat() else 0f
