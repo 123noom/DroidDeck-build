@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import com.droiddeck.launcher.frontend.Library
 import com.droiddeck.launcher.session.LoadingState
+import com.droiddeck.launcher.session.SessionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -165,7 +166,8 @@ fun LoadingOverlay(
         if (at > reached) reached = at
     }
     val active = reached.coerceAtMost(stages.lastIndex)
-    val detail = if (percent >= 0 || readable) step.replaceFirstChar { it.uppercase() } else stringResource(stages[active].detail)
+    val installing = SessionState.installing != null || percent >= 0 || readable
+    val detail = if (installing) step.replaceFirstChar { it.uppercase() } else stringResource(stages[active].detail)
     val context = LocalContext.current
     val games by produceState(emptyList<Library.SteamGame>()) {
         value = withContext(Dispatchers.IO) { runCatching { Library.steamGames(context).sortedByDescending { it.lastPlayed } }.getOrDefault(emptyList()) }
@@ -210,7 +212,10 @@ fun LoadingOverlay(
                 maxLines = if (ended) 12 else 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 6.dp).widthIn(max = 520.dp),
             )
-            if (!ended) LoadSegments(stages.size, active, percent, Modifier.padding(top = 18.dp))
+            if (!ended) {
+                if (installing) LoadSegments(stages.size, active, percent, Modifier.padding(top = 18.dp))
+                else StartupIndicator(stages.size, active, Modifier.padding(top = 18.dp))
+            }
             if (ended && endedDetail != null) Text(
                 endedDetail, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariant.copy(alpha = 0.8f),
                 textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
@@ -277,6 +282,25 @@ private fun LoadSegments(count: Int, active: Int, percent: Int, modifier: Modifi
             )
         }
     }
+}
+
+@Composable
+private fun StartupIndicator(count: Int, active: Int, modifier: Modifier = Modifier) {
+    val pal = LocalPalette.current
+    val track = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f)
+    val run = rememberInfiniteTransition(label = "startup")
+        .animateFloat(-0.4f, 1f, infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing)), label = "run")
+    val still = Motion.scale == 0f
+    val stepDescription = stringResource(R.string.load_step, active + 1, count)
+    Box(
+        modifier = modifier.width(44.dp).height(3.dp).clip(RoundedCornerShape(2.dp))
+            .background(track)
+            .drawBehind {
+                if (still) drawRect(pal.signal.copy(alpha = 0.5f))
+                else drawRect(pal.signal, topLeft = Offset(size.width * run.value, 0f), size = Size(size.width * 0.4f, size.height))
+            }
+            .semantics { contentDescription = stepDescription },
+    )
 }
 
 @Composable

@@ -230,12 +230,15 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     // 布局尺寸一步到位，只做视觉过渡；逐帧改 padding 会反复触发 surfaceChanged 与合成器 resize。
     private fun animateKeyboardBandResize(oldWidth: Int, oldHeight: Int, newWidth: Int, newHeight: Int) {
         if (oldWidth <= 0 || oldHeight <= 0 || newWidth <= 0 || newHeight <= 0) return
+        val generation = ++keyboardBandScaleGeneration
+        surfaceView.animate().cancel()
+        surfaceView.scaleX = 1f
+        surfaceView.scaleY = 1f
+        surfaceView.translationY = 0f
         val fromX = oldWidth / newWidth.toFloat()
         val fromY = oldHeight / newHeight.toFloat()
-        surfaceView.animate().cancel()
         surfaceView.pivotX = newWidth / 2f
         surfaceView.pivotY = 0f
-        surfaceView.translationY = 0f
         surfaceView.scaleX = fromX
         surfaceView.scaleY = fromY
         surfaceView.animate()
@@ -245,11 +248,22 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             .setDuration(260L)
             .setInterpolator(PathInterpolator(0.4f, 0f, 0.2f, 1f))
             .withEndAction {
+                if (generation == keyboardBandScaleGeneration) {
+                    surfaceView.scaleX = 1f
+                    surfaceView.scaleY = 1f
+                    surfaceView.translationY = 0f
+                }
+            }
+            .start()
+        uiHandler.postDelayed({
+            if (generation == keyboardBandScaleGeneration &&
+                (surfaceView.scaleX != 1f || surfaceView.scaleY != 1f || surfaceView.translationY != 0f)) {
+                surfaceView.animate().cancel()
                 surfaceView.scaleX = 1f
                 surfaceView.scaleY = 1f
                 surfaceView.translationY = 0f
             }
-            .start()
+        }, 400L)
     }
 
     private inline fun <T> inSurfaceSpace(event: MotionEvent, block: () -> T): T {
@@ -336,6 +350,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private val guestKeysDown = mutableSetOf<Int>()
     private val guestButtonsDown = mutableMapOf<Int, Boolean>()
     private lateinit var surfaceView: SurfaceView
+    private var keyboardBandScaleGeneration = 0
     private lateinit var sessionOverlay: ComposeView
     private lateinit var loading: LoadingState
     private lateinit var hud: DroidDeckHudHost
@@ -5560,6 +5575,11 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private fun departureCleanup() {
         com.droiddeck.launcher.input.SystemKeyCapture.detach(this)
         com.droiddeck.launcher.input.HomeButtonShortcuts.detach(this)
+        keyboardBandScaleGeneration++
+        surfaceView.animate().cancel()
+        surfaceView.scaleX = 1f
+        surfaceView.scaleY = 1f
+        surfaceView.translationY = 0f
         if (runtimeRemovalBlocked) return
         physicalShortcuts.clear()
         backQamInput.cancel()

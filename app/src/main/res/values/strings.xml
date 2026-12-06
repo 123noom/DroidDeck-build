@@ -37,14 +37,14 @@
     <string name="wall_settings_speed" translatable="false">Scroll speed</string>
     <string name="loading_first_run">First launch prepares the desktop environment and takes about 1-2 minutes. Later launches are much faster.</string>
     <string-array name="loading_hints">
-        <item>First launch unpacks system files, please wait.</item>
+        <item>Starting Steam. Later launches will be faster.</item>
         <item>The desktop supports Chinese input.</item>
         <item>The file manager can reach files on your phone.</item>
         <item>Connect a mouse and the desktop works like a computer.</item>
         <item>Settings lets you adjust CPU cores and the memory limit.</item>
     </string-array>
     <string-array name="loading_hints_desktop">
-        <item>First run sets up the desktop. This may take a few minutes.</item>
+        <item>Starting the desktop. Later launches will be faster.</item>
         <item>Touch works as a touchpad: drag to move the pointer, tap to click.</item>
         <item>Background behavior decides what happens when you leave the app: Manual waits for Resume by default, Auto pauses, Never keeps it running.</item>
         <item>Swipe in from the right edge to open the session menu, then pick PC keyboard to type in apps that ignore the Android keyboard.</item>
@@ -1548,7 +1548,7 @@
     <string name="gpu_recommended_caps">RECOMMENDED</string>
     <string name="gpu_unavailable">Unavailable</string>
     <string name="load_runtime">Linux runtime</string>
-    <string name="load_runtime_detail">Getting the Linux runtime ready</string>
+    <string name="load_runtime_detail">Connecting to the display service</string>
     <string name="load_session">Session</string>
     <string name="load_session_detail">Starting display and audio</string>
     <string name="load_steam">Steam client</string>
@@ -1556,9 +1556,9 @@
     <string name="load_opening_steam">Opening Steam</string>
     <string name="load_opening_steam_detail">Waiting for Steam\'s first frame</string>
     <string name="load_desktop">Desktop</string>
-    <string name="load_desktop_detail">Getting the desktop ready</string>
+    <string name="load_desktop_detail">Starting the desktop</string>
     <string name="load_opening">Opening</string>
-    <string name="load_opening_detail">Waiting for the first frame</string>
+    <string name="load_opening_detail">Waiting for the desktop</string>
     <string name="load_starting_steam">Starting Steam</string>
     <string name="load_ended">The session ended</string>
     <string name="load_step">Step %1$d of %2$d</string>
@@ -2504,7 +2504,7 @@
     <string name="appupd_http">The update catalog answered HTTP %1$d</string>
 
     <string name="loadstate_starting">Starting the session…</string>
-    <string name="loadstate_elapsed">%1$d:%2$02d elapsed · still working</string>
+    <string name="loadstate_elapsed">%1$d:%2$02d elapsed</string>
     <string name="loadstate_steam_update">Downloading the Steam client update · %1$d%%</string>
     <string name="loadstate_steam_update_applying">Applying the Steam client update…</string>
     <string name="loadstate_steam_client">Downloading the Steam client · %1$s</string>

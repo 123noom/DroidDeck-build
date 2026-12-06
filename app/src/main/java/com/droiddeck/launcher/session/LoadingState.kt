@@ -12,13 +12,13 @@ import java.nio.charset.StandardCharsets
 
 class LoadingState(context: Context, private val steam: Boolean = true) {
     private val prefs = context.getSharedPreferences("loading", Context.MODE_PRIVATE)
-    private val firstRun = steam && !prefs.getBoolean(FIRST_DONE, false)
+    private val firstRun = !prefs.getBoolean(FIRST_DONE, false)
     private var shown by mutableStateOf(true)
     var visible: Boolean
         get() = shown
         set(value) {
             shown = value
-            if (!value && steam) prefs.edit().putBoolean(FIRST_DONE, true).apply()
+            if (!value) prefs.edit().putBoolean(FIRST_DONE, true).apply()
         }
     var step by mutableStateOf(context.getString(com.droiddeck.launcher.R.string.loadstate_starting))
         private set

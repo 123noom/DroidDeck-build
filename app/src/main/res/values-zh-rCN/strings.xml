@@ -36,14 +36,14 @@
     <string name="wall_settings_speed">滚动速度</string>
     <string name="loading_first_run">首次启动需要准备桌面环境，大约 1~2 分钟。之后启动会快得多。</string>
     <string-array name="loading_hints">
-        <item>首次启动需要解压系统文件，请耐心等待。</item>
+        <item>正在启动 Steam，之后会快一些。</item>
         <item>桌面支持中文输入。</item>
         <item>文件管理器可以访问手机上的文件。</item>
         <item>连接鼠标后，操作方式和电脑一样。</item>
         <item>设置里可以调整 CPU 核心数和内存上限。</item>
     </string-array>
     <string-array name="loading_hints_desktop">
-        <item>首次运行会设置桌面，可能需要几分钟。</item>
+        <item>正在启动桌面，之后会快一些。</item>
         <item>触摸的作用类似触控板：拖动可移动指针，轻点即可点击。</item>
         <item>后台行为决定你离开应用时会发生什么：手动默认会等待点按恢复，自动会暂停，“从不”则保持运行。</item>
         <item>从右边缘向内滑动可打开会话菜单，然后选择“PC 键盘”，即可在忽略 Android 键盘的应用中输入。</item>
@@ -1543,7 +1543,7 @@
     <string name="gpu_recommended_caps">推荐</string>
     <string name="gpu_unavailable">不可用</string>
     <string name="load_runtime">Linux 运行时</string>
-    <string name="load_runtime_detail">正在准备 Linux 运行时</string>
+    <string name="load_runtime_detail">正在连接显示服务</string>
     <string name="load_session">会话</string>
     <string name="load_session_detail">正在启动显示和音频</string>
     <string name="load_steam">Steam 客户端</string>
@@ -1551,9 +1551,9 @@
     <string name="load_opening_steam">正在打开 Steam</string>
     <string name="load_opening_steam_detail">正在等待 Steam 的第一帧</string>
     <string name="load_desktop">桌面</string>
-    <string name="load_desktop_detail">正在准备桌面</string>
+    <string name="load_desktop_detail">正在启动桌面</string>
     <string name="load_opening">正在打开</string>
-    <string name="load_opening_detail">正在等待第一帧</string>
+    <string name="load_opening_detail">正在等待桌面画面</string>
     <string name="load_starting_steam">正在启动 Steam</string>
     <string name="load_ended">会话已结束</string>
     <string name="load_step">第 %1$d 步，共 %2$d 步</string>
@@ -2466,7 +2466,7 @@
     <string name="selfinst_wrong_signer">下载的 APK 未使用 DroidDeck 的发布密钥签名</string>
     <string name="appupd_http">更新目录返回 HTTP %1$d</string>
     <string name="loadstate_starting">正在启动会话…</string>
-    <string name="loadstate_elapsed">已用时 %1$d:%2$02d · 仍在处理</string>
+    <string name="loadstate_elapsed">已用时 %1$d:%2$02d</string>
     <string name="loadstate_steam_update">正在下载 Steam 客户端更新 · %1$d%%</string>
     <string name="loadstate_steam_update_applying">正在应用 Steam 客户端更新…</string>
     <string name="loadstate_steam_client">正在下载 Steam 客户端 · %1$s</string>

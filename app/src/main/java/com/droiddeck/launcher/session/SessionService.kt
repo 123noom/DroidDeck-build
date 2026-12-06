@@ -812,10 +812,6 @@ class SessionService : Service() {
         }
 
         if (SessionState.mode == MODE_STEAM || SessionState.mode == MODE_DESKTOP) OfflineMode.apply(this, root)
-        if (SessionState.mode == MODE_DESKTOP) {
-            runCatching { com.droiddeck.launcher.runtime.DesktopLanguage.ensure(this, com.droiddeck.launcher.core.AppLanguage.effective(this)) }
-                .onFailure { Log.w(TAG, "desktop language pack: $it") }
-        }
 
         if (SessionState.mode == MODE_STEAM || SessionState.mode == MODE_DESKTOP) {
             val steamOffline = SteamOfflineFollow()
@@ -886,6 +882,10 @@ class SessionService : Service() {
         if (pid > 1) {
             raiseTracer(pid, gen)
             SessionEvents.guestStarted(pid)
+            if (SessionState.mode == MODE_DESKTOP) Thread({
+                runCatching { com.droiddeck.launcher.runtime.DesktopLanguage.ensure(this, com.droiddeck.launcher.core.AppLanguage.effective(this)) }
+                    .onFailure { Log.w(TAG, "desktop language pack: $it") }
+            }, "desktop-language").start()
         } else {
             SessionEvents.record("guest.start_failed", mapOf("pid" to pid))
             failSession(gen, "GUEST_START_FAILED", "The guest process could not be started", pid)

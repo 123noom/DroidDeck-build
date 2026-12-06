@@ -96,53 +96,60 @@ val PC_KEY_ROWS_FULL: List<List<PcKey>> = listOf(
     ),
 )
 
-// cn101：真 ANSI 15u 键盘按 t|y、g|h、v|b 分界切成左右两半，空格两段都留。
-// 面板宽：左半 7.00u、右半 8.75u，合计 15.75u。
-// 行1  7.00 + 8.00 = 15.00
-// 行2  6.50 + 8.50 = 15.00
-// 行3  6.75 + 8.25 = 15.00
-// 行4  6.25 + 8.75 = 15.00
-// 行5  6.25 + 8.75 = 15.00
+// cn102：左右两半各 7.50u，标点统一收进右半的「符」键。
 val PC_KEY_ROWS_ANSI_LEFT: List<List<PcKey>> = listOf(
-    // 行1  7.00u：  ` 1 2 3 4 5 6            （7 归右半）
-    listOf(k("`", 41, 1f, "~"), k("1", 2, 1f, "!"), k("2", 3, 1f, "@"), k("3", 4, 1f, "#"),
-           k("4", 5, 1f, "$"), k("5", 6, 1f, "%"), k("6", 7, 1f, "^")),
-    // 行2  6.50u：  Tab(1.5) q w e r t     （y 归右半）
-    listOf(k(R.string.pckb_key_tab, 15, 1.5f), k("q", 16), k("w", 17), k("e", 18),
-           k("r", 19), k("t", 20)),
-    // 行3  6.75u：  Caps(1.75) a s d f g    （h 归右半）
-    listOf(k(R.string.pckb_key_caps, 58, 1.75f), k("a", 30), k("s", 31), k("d", 32),
-           k("f", 33), k("g", 34)),
-    // 行4  6.25u：  Shift(2.25) z x c v     （b 归右半）
-    listOf(k(R.string.pckb_key_shift, 42, 2.25f), k("z", 44), k("x", 45), k("c", 46),
-           k("v", 47)),
-    // 行5  6.25u：  Ctrl(1.25) Super(1.25) Alt(1.25) 空格(2.5)
+    // 行1  7.20u：  1 2 3 4 5 6
+    listOf(k("1", 2, 1.2f), k("2", 3, 1.2f), k("3", 4, 1.2f), k("4", 5, 1.2f),
+           k("5", 6, 1.2f), k("6", 7, 1.2f)),
+    // 行2  7.25u：  Tab(1.25) q w e r t
+    listOf(k(R.string.pckb_key_tab, 15, 1.25f), k("q", 16, 1.2f), k("w", 17, 1.2f),
+           k("e", 18, 1.2f), k("r", 19, 1.2f), k("t", 20, 1.2f)),
+    // 行3  7.50u：  Caps(1.50) a s d f g
+    listOf(k(R.string.pckb_key_caps, 58, 1.50f), k("a", 30, 1.2f), k("s", 31, 1.2f),
+           k("d", 32, 1.2f), k("f", 33, 1.2f), k("g", 34, 1.2f)),
+    // 行4  6.55u：  LShift(1.75) z x c v
+    listOf(k(R.string.pckb_key_shift, 42, 1.75f), k("z", 44, 1.2f), k("x", 45, 1.2f),
+           k("c", 46, 1.2f), k("v", 47, 1.2f)),
+    // 行5  7.50u：  Ctrl(1.25) Super(1.25) Alt(1.25) 空格(3.75)
     listOf(k(R.string.pckb_key_ctrl, 29, 1.25f), k(R.string.pckb_key_super, 125, 1.25f),
-           k(R.string.pckb_key_alt, 56, 1.25f), k(R.string.pckb_key_space, 57, 2.5f)),
+           k(R.string.pckb_key_alt, 56, 1.25f), k(R.string.pckb_key_space, 57, 3.75f)),
 )
 
 val PC_KEY_ROWS_ANSI_RIGHT: List<List<PcKey>> = listOf(
-    // 行1  8.00u：  7 8 9 0 - = ⌫(2u)
-    listOf(k("7", 8, 1f, "&"), k("8", 9, 1f, "*"), k("9", 10, 1f, "("), k("0", 11, 1f, ")"),
-           k("-", 12, 1f, "_"), k("=", 13, 1f, "+"), k(R.string.pckb_key_backspace, 14, 2f)),
-    // 行2  8.50u：  y u i o p [ ] \(1.5)
-    listOf(k("y", 21), k("u", 22), k("i", 23), k("o", 24), k("p", 25), k("[", 26, 1f, "{"),
-           k("]", 27, 1f, "}"), k("\\", 43, 1.5f, "|")),
-    // 行3  8.25u：  h j k l ; ' Enter(2.25)
-    listOf(k("h", 35), k("j", 36), k("k", 37), k("l", 38), k(";", 39, 1f, ":"),
-           k("'", 40, 1f, "\""), k(R.string.pckb_key_enter, 28, 2.25f)),
-    // 行4  8.75u：  b n m , . / Shift(2.75)
-    listOf(k("b", 48), k("n", 49), k("m", 50), k(",", 51, 1f, "<"), k(".", 52, 1f, ">"),
-           k("/", 53, 1f, "?"), k(R.string.pckb_key_shift, 54, 2.75f)),
-    // 行5  8.75u：  空格(5) AltGr(1.25) Super(1.25) Ctrl(1.25)
-    listOf(k(R.string.pckb_key_space, 57, 5f), k(R.string.pckb_key_altgr, 100, 1.25f),
+    // 行1  7.50u：  7 8 9 0 Backspace(2.70)
+    listOf(k("7", 8, 1.2f), k("8", 9, 1.2f), k("9", 10, 1.2f), k("0", 11, 1.2f),
+           k(R.string.pckb_key_backspace, 14, 2.70f)),
+    // 行2  7.20u：  y u i o p 符
+    listOf(k("y", 21, 1.2f), k("u", 22, 1.2f), k("i", 23, 1.2f), k("o", 24, 1.2f),
+           k("p", 25, 1.2f), k("符", 0, 1.2f)),
+    // 行3  7.30u：  h j k l Enter(2.50)
+    listOf(k("h", 35, 1.2f), k("j", 36, 1.2f), k("k", 37, 1.2f), k("l", 38, 1.2f),
+           k(R.string.pckb_key_enter, 28, 2.50f)),
+    // 行4  7.50u：  b n m RShift(3.90)
+    listOf(k("b", 48, 1.2f), k("n", 49, 1.2f), k("m", 50, 1.2f),
+           k(R.string.pckb_key_shift, 54, 3.90f)),
+    // 行5  7.50u：  空格(3.75) AltGr(1.25) Super(1.25) Ctrl(1.25)
+    listOf(k(R.string.pckb_key_space, 57, 3.75f), k(R.string.pckb_key_altgr, 100, 1.25f),
            k(R.string.pckb_key_super, 126, 1.25f), k(R.string.pckb_key_ctrl, 97, 1.25f)),
 )
 
-// cn101：右半每行首键相对右半面板左边缘（= 整键盘 6.25u 处）的偏移，单位 u。顺序与 PC_KEY_ROWS_ANSI_RIGHT 一致。
-val PC_KEY_ROWS_ANSI_RIGHT_START: List<Float> = listOf(0.75f, 0.25f, 0.5f, 0f, 0f)
+// cn102：右半每行首键相对右半面板左边缘的偏移，单位 u。顺序与 PC_KEY_ROWS_ANSI_RIGHT 一致。
+val PC_KEY_ROWS_ANSI_RIGHT_START: List<Float> = listOf(0f, 0.30f, 0.20f, 0f, 0f)
 // 左半每行都从 0 起。
 val PC_KEY_ROWS_ANSI_LEFT_START: List<Float> = List(5) { 0f }
+
+data class PcSymbol(val label: String, val code: Int, val shift: Boolean)
+
+val PC_SYMBOL_KEYS: List<PcSymbol> = listOf(
+    PcSymbol("`", 41, false), PcSymbol("~", 41, true), PcSymbol("!", 2, true), PcSymbol("@", 3, true),
+    PcSymbol("#", 4, true), PcSymbol("$", 5, true), PcSymbol("%", 6, true), PcSymbol("^", 7, true),
+    PcSymbol("&", 8, true), PcSymbol("*", 9, true), PcSymbol("(", 10, true), PcSymbol(")", 11, true),
+    PcSymbol("-", 12, false), PcSymbol("_", 12, true), PcSymbol("=", 13, false), PcSymbol("+", 13, true),
+    PcSymbol("[", 26, false), PcSymbol("{", 26, true), PcSymbol("]", 27, false), PcSymbol("}", 27, true),
+    PcSymbol("\\", 43, false), PcSymbol("|", 43, true), PcSymbol(";", 39, false), PcSymbol(":", 39, true),
+    PcSymbol("\"", 40, true), PcSymbol("'", 40, false), PcSymbol(",", 51, false), PcSymbol("<", 51, true),
+    PcSymbol(".", 52, false), PcSymbol(">", 52, true), PcSymbol("/", 53, false), PcSymbol("?", 53, true),
+)
 
 // cn85：左右各 5 列、每格 1u；右半短行末格用 code 0 作不可点击的空白占位。
 val PC_KEY_ROWS_SPLIT_LEFT: List<List<PcKey>> = listOf(
