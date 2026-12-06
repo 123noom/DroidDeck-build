@@ -2,7 +2,9 @@ package com.droiddeck.launcher.ui
 
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.input.PC_KEY_ROWS_ANSI_LEFT
+import com.droiddeck.launcher.input.PC_KEY_ROWS_ANSI_LEFT_START
 import com.droiddeck.launcher.input.PC_KEY_ROWS_ANSI_RIGHT
+import com.droiddeck.launcher.input.PC_KEY_ROWS_ANSI_RIGHT_START
 import com.droiddeck.launcher.input.PC_MODIFIERS
 import com.droiddeck.launcher.input.PcKey
 import com.droiddeck.launcher.input.TouchTiming
@@ -94,8 +96,8 @@ private const val KEY_PAGE_DIGIT = 201
 private const val KEY_PAGE_ALPHA = 202
 private const val SPACE_LONG_PRESS_MS = 500L
 
-/** 按 density 2.25 估出的约 60dp 滚动步长；真机手感不对再调。 */
-private const val SCROLL_STEP_PX = 135f
+// cn100：滚轮步进从 135f 降到 48f，划一下就有一格（仍远大于 touchSlop，不抢右键判定）
+private const val SCROLL_STEP_PX = 48f
 
 /** 固定 120px（约 53dp @ density 2.25），作为明确的三指横向滑动距离。 */
 private const val THREE_FINGER_SWIPE_PX = 120f
@@ -240,10 +242,9 @@ fun PcKeyboard(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val gap = 3.dp
                         val seam = (maxWidth * 0.06f).coerceIn(24.dp, 56.dp)
-                        // 左右两半各 7.75u（行内容最宽 7.75u），合计 15.5u
-                        val unit = ((maxWidth - seam) / 15.5f).coerceAtLeast(6.dp)
+                        // 左右面板分别 7.75u / 8.00u，合计 15.75u
+                        val unit = ((maxWidth - seam) / 15.75f).coerceAtLeast(6.dp)
                         // 这一排按「行高 × 行数 + 行间距」钉死高度，防止内容把键盘拉满全屏。
                         val keyboardHeight = rowHeight * maxRows + 3.dp * (maxRows - 1)
                         val keyboardAlpha by animateFloatAsState(
@@ -257,7 +258,8 @@ fun PcKeyboard(
                             Row(Modifier.fillMaxSize().graphicsLayer { alpha = keyboardAlpha }) {
                                 KeyColumn(
                                     rows = leftRows, currentPage = currentPage, rowHeight = rowHeight, unit = unit,
-                                    modifier = Modifier.weight(1f),
+                                    rowStartU = PC_KEY_ROWS_ANSI_LEFT_START,
+                                    modifier = Modifier.width(unit * 7.75f),
                                     mods = mods, shifted = shifted, shiftHeld = shiftHeld, capsOn = capsOn, firstKey = firstKey,
                                     onPress = ::press, onRelease = ::release, onImeToggle = onImeToggle,
                                     onSpaceLongPress = { touchpadMode = true },
@@ -268,7 +270,8 @@ fun PcKeyboard(
                                 Spacer(Modifier.width(seam))
                                 KeyColumn(
                                     rows = rightRows, currentPage = currentPage, rowHeight = rowHeight, unit = unit,
-                                    modifier = Modifier.weight(1f),
+                                    rowStartU = PC_KEY_ROWS_ANSI_RIGHT_START,
+                                    modifier = Modifier.width(unit * 8.0f),
                                     horizontalAlignment = Alignment.Start,
                                     mods = mods, shifted = shifted, shiftHeld = shiftHeld, capsOn = capsOn, firstKey = null,
                                     onPress = ::press, onRelease = ::release, onImeToggle = onImeToggle,
@@ -376,6 +379,28 @@ fun PcKeyboard(
                                                                 if (delta.getDistance() in TRACKPAD_DEAD_ZONE_PX..TRACKPAD_MAX_STEP_PX) {
                                                                     onPointerDelta(delta.x, delta.y)
                                                                 }
+                                                            } else if (maxPointers == 2 && pressed.size == 1) {
+                                                                // cn100：两指按住后抬起一根、剩一根继续滑动 = 滚轮（与双指滑动同一套步进）
+                                                                accumX += delta.x
+                                                                accumY += delta.y
+                                                                if (kotlin.math.abs(accumY) >= SCROLL_STEP_PX ||
+                                                                    kotlin.math.abs(accumX) >= SCROLL_STEP_PX
+                                                                ) {
+                                                                    if (kotlin.math.abs(accumY) >= kotlin.math.abs(accumX)) {
+                                                                        val n = (accumY / SCROLL_STEP_PX).toInt()
+                                                                        if (n != 0) {
+                                                                            // 手指上滑 dy 为负，-n 为正：内容向下滚。
+                                                                            onPointerScroll(-n, false)
+                                                                            accumY -= n * SCROLL_STEP_PX
+                                                                        }
+                                                                    } else {
+                                                                        val n = (accumX / SCROLL_STEP_PX).toInt()
+                                                                        if (n != 0) {
+                                                                            onPointerScroll(-n, true)
+                                                                            accumX -= n * SCROLL_STEP_PX
+                                                                        }
+                                                                    }
+                                                                }
                                                             } else if (pressed.size == 2) {
                                                                 accumX += delta.x
                                                                 accumY += delta.y
@@ -468,6 +493,7 @@ private fun KeyColumn(
     currentPage: Int,
     rowHeight: androidx.compose.ui.unit.Dp,
     unit: androidx.compose.ui.unit.Dp,
+    rowStartU: List<Float> = emptyList(),
     modifier: Modifier,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     mods: MutableMap<Int, Int>,
@@ -485,7 +511,11 @@ private fun KeyColumn(
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = horizontalAlignment) {
         rows.forEachIndexed { r, row ->
+            val startU = rowStartU.getOrElse(r) { 0f }
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.height(rowHeight)) {
+                if (startU > 0f) {
+                    Spacer(Modifier.width(unit * startU))
+                }
                 row.forEachIndexed { i, keyItem ->
                     if (keyItem.code == 0) {
                         Spacer(Modifier.width(unit))

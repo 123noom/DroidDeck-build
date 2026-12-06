@@ -52,7 +52,7 @@ val PC_KEY_ROWS: List<List<PcKey>> = listOf(
 val PC_MODIFIERS: Set<Int> = setOf(42, 54, 29, 97, 56, 100, 125)
 
 // cn82：标准美国 ANSI 键盘（15u × 5 行），照抄电脑键盘，不再左右分体。
-// 只有两处按手机习惯调整：空格支持左右滑切中英文；Menu 键位换成「中」键。
+// 只有一处按手机习惯调整：空格支持左右滑切中英文。
 val PC_KEY_ROWS_FULL: List<List<PcKey>> = listOf(
     // 行1：` 1 2 3 4 5 6 7 8 9 0 - = ⌫(2u)
     listOf(
@@ -84,7 +84,7 @@ val PC_KEY_ROWS_FULL: List<List<PcKey>> = listOf(
         k("n", 49), k("m", 50), k(",", 51, 1f, "<"), k(".", 52, 1f, ">"), k("/", 53, 1f, "?"),
         k(R.string.pckb_key_shift, 54, 2.75f),
     ),
-    // 行5：Ctrl(1.25) Win(1.25) Alt(1.25) 空格(6.25) Alt(1.25) Win(1.25) 中(1.25) Ctrl(1.25)
+    // 行5：Ctrl(1.25) Win(1.25) Alt(1.25) 空格(6.25) Alt(1.25) Win(1.25) Ctrl(1.25)
     listOf(
         k(R.string.pckb_key_ctrl, 29, 1.25f),
         k(R.string.pckb_key_super, 125, 1.25f),
@@ -92,13 +92,12 @@ val PC_KEY_ROWS_FULL: List<List<PcKey>> = listOf(
         k(R.string.pckb_key_space, 57, 6.25f),
         k(R.string.pckb_key_altgr, 100, 1.25f),
         k(R.string.pckb_key_super, 126, 1.25f),
-        k("中", -1, 1.25f),      // -1 = 特殊键，切中英文，不发按键（与现有 KEY_SPECIAL 用法一致）
         k(R.string.pckb_key_ctrl, 97, 1.25f),
     ),
 )
 
 // cn99：真 ANSI 15u 键盘按 7.5u 分界切成左右两半；跨界键整格归较宽一侧（空格两段都留）。
-// 每行 u 合计：左半最大 7.75u、右半最大 7.75u，合计 15.5u。
+// 面板宽：左半 7.75u、右半 8.00u，合计 15.75u。
 val PC_KEY_ROWS_ANSI_LEFT: List<List<PcKey>> = listOf(
     // 行1  7.00u：  ` 1 2 3 4 5 6            （7 归右半）
     listOf(k("`", 41, 1f, "~"), k("1", 2, 1f, "!"), k("2", 3, 1f, "@"), k("3", 4, 1f, "#"),
@@ -130,11 +129,15 @@ val PC_KEY_ROWS_ANSI_RIGHT: List<List<PcKey>> = listOf(
     // 行4  7.75u：  n m , . / Shift(2.75)
     listOf(k("n", 49), k("m", 50), k(",", 51, 1f, "<"), k(".", 52, 1f, ">"),
            k("/", 53, 1f, "?"), k(R.string.pckb_key_shift, 54, 2.75f)),
-    // 行5  7.50u：  空格(2.5) AltGr(1.25) Super(1.25) 中(1.25) Ctrl(1.25)
+    // 行5  6.25u + 偏移0.5u：  空格(2.5) AltGr(1.25) Super(1.25) Ctrl(1.25)
     listOf(k(R.string.pckb_key_space, 57, 2.5f), k(R.string.pckb_key_altgr, 100, 1.25f),
-           k(R.string.pckb_key_super, 126, 1.25f), k("中", -1, 1.25f),
-           k(R.string.pckb_key_ctrl, 97, 1.25f)),
+           k(R.string.pckb_key_super, 126, 1.25f), k(R.string.pckb_key_ctrl, 97, 1.25f)),
 )
+
+// cn100：右半每行首键相对右半面板左边缘（= 整键盘 7.0u 处）的偏移，单位 u。顺序与 PC_KEY_ROWS_ANSI_RIGHT 一致。
+val PC_KEY_ROWS_ANSI_RIGHT_START: List<Float> = listOf(0f, 0.5f, 0.75f, 0.25f, 0.5f)
+// 左半每行都从 0 起。
+val PC_KEY_ROWS_ANSI_LEFT_START: List<Float> = List(5) { 0f }
 
 // cn85：左右各 5 列、每格 1u；右半短行末格用 code 0 作不可点击的空白占位。
 val PC_KEY_ROWS_SPLIT_LEFT: List<List<PcKey>> = listOf(
